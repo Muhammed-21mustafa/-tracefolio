@@ -1,0 +1,15 @@
+# Status · 2026-12-06
+
+- **Phase 01** — Local CLI and discovery work complete. [MVP security boundary](SECURITY.md) approved. Cross-platform verification remains open.
+- **Passed** — Windows x64, Node 22.22.1, npm 10.9.4. Strict typecheck, lint, build, 3 CLI tests, dry-run inventory and real prepack. Clean offline install without development tools passed via Windows shim and direct Node in a Unicode path with spaces.
+- **Artifact** — Private localdoc-mcp 0.1.0-dev.0. SHA-256 `623e82e9c298cdb12032b11ea24ea1e7648ae17bc5746e821100e11f17f888d7`.
+- **Pending** — [CI](../.github/workflows/ci.yml) prepared only. macOS, Linux and other Node versions unverified. No push or publication. Public name and license open.
+- **Discovery follow-up** — Windows x64 passed 6/6 tests with zero skips, typecheck, lint and offline package checks. UAC created only the two temporary symlinks. The ordinary user ran the suite outside the sandbox after junction creation was blocked inside it. Prepared fixtures were removed. The retained artifact above predates this internal module.
+- **Phase 02.1** — Internal guarded byte reader complete. Windows x64 with Node 22.22.1 passed typecheck, lint, build and all 10 tests with zero skips. [File reading task](../tasks/PHASE_02_01_SAFE_FILE_READING.md)
+- **Phase 02.2** — PDF.js 6.5.438 feasibility verified on Windows x64 with Node 22.22.1. Typecheck, lint, build and all 15 tests passed. A separate cache-only clean install without optional dependencies passed all five PDF test results with zero observed fetch or socket connects. [Feasibility results](../tasks/PHASE_02_02_PDFJS_FEASIBILITY.md)
+- **Phase 02.3** — Physical page evidence, NFC search text and UTF-16 source mapping implemented. Windows x64 with Node 22.22.1 passed typecheck, lint, build and all 18 test results with zero skips. [Correctness task](../tasks/PHASE_02_03_TEXT_CORRECTNESS.md)
+- **Phase 02.4** — Sequential streaming extraction, document and page limits, cooperative timeout and explicit outcomes implemented. Windows x64 with Node 22.22.1 passed typecheck, lint, build and all 24 test results with zero skips. [Resource limits task](../tasks/PHASE_02_04_RESOURCE_LIMITS.md)
+- **Phase 03.1 design** — Architectural direction accepted. [Index design proposal](PHASE_03_01_INDEX_DESIGN.md)
+- **Phase 03.2 feasibility spike** — In progress. Owner reviewed the [Windows report](PHASE_03_02_TECHNICAL_SPIKE_REPORT.md) and approved preparation outside a single atomic publication transaction (B). The [validation plan](PHASE_03_02_VALIDATION_PLAN.md) records approved literal search rules and mixed-language requirements. Edge cases and validation runs remain pending. Driver selection remains open. Production implementation has not started.
+- **Phase 03.2 source verification** — Local build and isolated same-read test passed. Production evidence verification remains open.
+- **Phase 03.2 driver validation** — Windows x64, Node 22.22.1, SQLite 3.51.2 passed 18 isolated checks with zero skips. All 12 hosted CI cells await execution. [Local results and limitations](PHASE_03_02_TECHNICAL_SPIKE_REPORT.md#local-driver-qualification-follow-up)

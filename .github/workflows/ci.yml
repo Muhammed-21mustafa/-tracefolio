@@ -1,0 +1,78 @@
+name: CLI foundation
+on: [push, pull_request, workflow_dispatch]
+permissions:
+  contents: read
+
+jobs:
+  sqlite:
+    name: SQLite (${{ matrix.os }}, ${{ matrix.node }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest, ubuntu-latest]
+        node: ['22.22.1', '22.x', '24.15.0', '24.x']
+    runs-on: ${{ matrix.os }}
+    steps:
+      - name: Initialize cell record
+        shell: bash
+        run: |
+          echo "Target ${{ matrix.os }} / ${{ matrix.node }} / $RUNNER_ARCH / $ImageVersion" > "$RUNNER_TEMP/sqlite.log"
+          echo "Missing or incomplete checks = Doğrulanmadı" >> "$RUNNER_TEMP/sqlite.log"
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: ${{ matrix.node }}
+          check-latest: true
+      - name: Verify isolated SQLite driver
+        timeout-minutes: 5
+        shell: bash
+        run: |
+          set -o pipefail
+          node --version | tee -a "$RUNNER_TEMP/sqlite.log"
+          node --test --test-reporter=tap test/sqlite-driver.test.mjs 2>&1 | tee -a "$RUNNER_TEMP/sqlite.log"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: sqlite-${{ matrix.os }}-${{ matrix.node }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/sqlite.log
+          if-no-files-found: error
+
+  pack:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '24.x'
+      - run: npm ci --ignore-scripts
+      - run: npm run test:package
+      - run: npm pack
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cli
+          path: '*.tgz'
+          if-no-files-found: error
+
+  verify:
+    needs: pack
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest, ubuntu-latest]
+        node: ['22.22.1', '22.x', '24.15.0', '24.x']
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: ${{ matrix.node }}
+      - run: npm ci --ignore-scripts
+      - run: npm run typecheck
+      - run: npm run lint
+      - run: npm test
+      - uses: actions/download-artifact@v5
+        with:
+          name: cli
+      - name: Install and exercise shared tarball
+        shell: bash
+        run: npm run test:package -- *.tgz

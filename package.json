@@ -1,0 +1,30 @@
+{
+  "name": "localdoc-mcp",
+  "version": "0.1.0-dev.0",
+  "private": true,
+  "description": "LocalDoc MCP command-line foundation",
+  "type": "module",
+  "engines": {
+    "node": "^22.22.1 || ^24.15.0"
+  },
+  "bin": {
+    "localdoc": "dist/cli/main.js"
+  },
+  "files": [
+    "dist/cli/main.js"
+  ],
+  "scripts": {
+    "build": "tsc",
+    "prepack": "npm run build",
+    "typecheck": "tsc --noEmit",
+    "lint": "biome lint src test",
+    "test": "npm run build && node --test test/cli.test.mjs test/discovery.test.mjs test/pdf.test.mjs",
+    "test:package": "node test/package.mjs"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "2.6.10",
+    "@types/node": "22.20.7",
+    "pdfjs-dist": "6.5.438",
+    "typescript": "7.0.2"
+  }
+}
