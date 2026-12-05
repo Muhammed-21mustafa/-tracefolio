@@ -95,13 +95,18 @@ Windows x64 10.0.26300, Node 22.22.1, SQLite 3.51.2. The [isolated test](../test
 
 Before forced termination and after process exit, the main file differed from baseline. The 643,616-byte journal retained its header and a matching original page image. A fresh process recovered all 128 original rows, checked integrity and FTS results, then committed and reopened successfully. Missing interruption evidence is labeled Doğrulanmadı and blocks a passing run. Power loss and production publication remain untested.
 
-Static YAML inspection confirmed 12 distinct targets and artifact names, independent of packaging, with fail-fast disabled and upload on failure. No Git repository or remote was available in this workspace. All hosted cells remain unverified, including Windows 22.22.1. Missing or partial logs block qualification. Driver selection remains open.
+## Hosted driver qualification
 
-| Hosted runner | 22.22.1 | 22.x | 24.15.0 | 24.x |
-|---|---|---|---|---|
-| Windows | Unverified | Unverified | Unverified | Unverified |
-| macOS | Unverified | Unverified | Unverified | Unverified |
-| Ubuntu | Unverified | Unverified | Unverified | Unverified |
+At commit f166e65, all 25 jobs passed. Each of the 12 SQLite artifacts was inspected individually. Each cell below passed 18 checks with zero failures or skips. The separate pack and 12 verify jobs passed for the CLI foundation. [GitHub Actions run](https://github.com/Muhammed-21mustafa/-tracefolio/actions/runs/47570595085)
+
+| Node target | Resolved Node | SQLite | Windows x64 | macOS arm64 | Ubuntu x64 |
+|---|---|---|---|---|---|
+| 22.22.1 | 22.22.1 | 3.51.2 | Pass | Pass | Pass |
+| 22.x | 22.23.5 | 3.54.1 | Pass | Pass | Pass |
+| 24.15.0 | 24.15.0 | 3.51.3 | Pass | Pass | Pass |
+| 24.x | 24.23.0 | 3.54.1 | Pass | Pass | Pass |
+
+This follow-up supersedes earlier Windows-only coverage for the isolated driver checks. Production indexing, search, effective cross-account permissions and power-loss recovery remain unverified. Final driver selection awaits owner review.
 
 ## Gates and recommended sequence
 
