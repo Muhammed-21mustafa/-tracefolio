@@ -106,7 +106,7 @@ At commit f166e65, all 25 jobs passed. Each of the 12 SQLite artifacts was inspe
 | 24.15.0 | 24.15.0 | 3.51.3 | Pass | Pass | Pass |
 | 24.x | 24.23.0 | 3.54.1 | Pass | Pass | Pass |
 
-This follow-up supersedes earlier Windows-only coverage for the isolated driver checks. Production indexing, search, effective cross-account permissions and power-loss recovery remain unverified. Final driver selection awaits owner review.
+This follow-up supersedes earlier Windows-only coverage for the isolated driver checks. Production indexing, search, effective cross-account permissions and power-loss recovery remain unverified. Following this run, the owner selected `node:sqlite` for the MVP. [Decision D4](DECISIONS.md#mvp-sqlite-driver)
 
 ## Gates and recommended sequence
 

@@ -38,9 +38,17 @@ Each cell lists separate page fixtures. Accept means a verified match. Reject me
 | `año` | `año` | `ano` |
 | `HTTP 404` | `HTTP 404`, `HTTP\t404`, `HTTP\n404`, `HTTP\u00A0404` | `HTTP 500`, `HTTP status 404`, `HTTP-404`, `HTTP 4040`, `http 404`, `HTTP ４０４`, HTTP on page 1 and 404 on page 2 |
 
+### Step 2.2 exact-match rules
+
+The production integration suite checks the extracted pages of `search-terms.pdf` against expected physical page numbers and original UTF-16 ranges.
+
+- `C`, `C++`, `C#` and `.NET` are distinct, case-sensitive terms. After an attached `++` or `#`, consecutive plus and hash characters and a following identifier continuation belong to the same token. Thus `C++` excludes `C+++` and `C++17`, and `C#` excludes `C##`. A leading dot is part of `.NET` at a word boundary. `.NET` excludes `ASP.NET` and `.NETCore`.
+- An attached version suffix starts with a sign followed by a letter or digit. A trailing hyphen alone terminates the version, so `2.4` matches the first three characters of `2.4-`. It excludes `2.4-beta`, `2.4+build`, `2.40` and `2.4.1`. The full query `2.4.1` excludes `2.4.10`.
+- `timeoutMs` matches a whole identifier, including the member in `obj.timeoutMs`. `HTTP status` matches successive terms separated by normalized whitespace on the same page. Case, punctuation and intervening words remain significant. NFC-equivalent queries return the literal display span, including combining marks.
+
 ### Open decisions and fixture pairs
 
-No expected outcome is frozen for the questions below. For each pair record match, no match or unsupported query before implementation. Punctuation handling must preserve the approved version and HTTP exclusions above.
+Step 2.2 resolves the examples specified above. For remaining pairs, record match, no match or unsupported query before extending the grammar.
 
 | Decision | Query → page text to test |
 |---|---|

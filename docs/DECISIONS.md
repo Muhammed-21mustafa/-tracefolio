@@ -30,11 +30,19 @@ A wrapper reduces glue but must expose page boundaries and parser controls. Popp
 
 ## D4 · Storage and ranking
 
-**Phase 03.2 owner decision.** The [approved search rules and examples](PHASE_03_02_VALIDATION_PLAN.md#approved-mvp-rules-and-expected-outcomes) govern literal versions, identifiers, ordinary words and HTTP pairs across one five-language collection. Open punctuation and compound forms are listed separately. Driver selection and production implementation remain pending.
+**Phase 03.2 owner decision.** The [approved search rules and examples](PHASE_03_02_VALIDATION_PLAN.md#approved-mvp-rules-and-expected-outcomes) govern literal versions, identifiers, ordinary words and HTTP pairs across one five-language collection. Open punctuation and compound forms are listed separately. Production implementation remains pending.
 
 Try SQLite FTS5 with page rows and BM25. Its lower scores sort first. Literal query construction and identifier checks are needed because punctuation can split tokens. Compare against a plain page scan for correctness. A scan is simple but lacks relevance ranking. Embeddings add model downloads and evaluation cost. [FTS5 and BM25](https://www.sqlite.org/fts5.html#the_bm25_function)
 
-Try `node:sqlite` first to reduce installation dependencies. Node 24 branch documentation marks it release candidate. Synchronous work can block the server. Probe FTS5, lock contention and latency on each runtime. `better-sqlite3` is a fallback with prebuilt binaries and possible local compilation where unavailable. WASM avoids platform binaries but adds asset and persistence complexity. [Node SQLite](https://github.com/nodejs/node/blob/v24.x/doc/api/sqlite.md) · [better-sqlite3](https://github.com/WiseLibs/better-sqlite3)
+### MVP SQLite driver
+
+**Accepted by the owner on 2026-12-06.** Use Node's built-in `node:sqlite` for the MVP. It needs no additional native npm package. Across Windows, macOS and Ubuntu, four Node targets per OS passed 18 isolated checks each (216 passes, zero failures or skips). [Hosted driver qualification](PHASE_03_02_TECHNICAL_SPIKE_REPORT.md#hosted-driver-qualification)
+
+Keep SQLite connections, statements and transactions behind a replaceable internal storage layer. Keep driver-specific types out of application and public interfaces. `DatabaseSync` blocks the calling thread, including during lock waits. Bound database work and measure event-loop delays under representative workloads.
+
+Performance on large collections and under high concurrency remains unproven. Production indexing and search still require end-to-end verification. Revisit the driver if measured latency, concurrency or runtime support warrants a change.
+
+Alternatives considered include `better-sqlite3` with prebuilt binaries and possible local compilation where unavailable. WASM avoids platform binaries but adds asset and persistence complexity. [Node SQLite](https://github.com/nodejs/node/blob/v24.x/doc/api/sqlite.md) · [better-sqlite3](https://github.com/WiseLibs/better-sqlite3)
 
 ## D5 · Distribution and configuration
 

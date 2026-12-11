@@ -18,7 +18,7 @@
     "prepack": "npm run build",
     "typecheck": "tsc --noEmit",
     "lint": "biome lint src test",
-    "test": "npm run build && node --test test/cli.test.mjs test/discovery.test.mjs test/pdf.test.mjs",
+    "test": "npm run build && node --test test/cli.test.mjs test/discovery.test.mjs test/pdf.test.mjs test/index-refresh.test.mjs test/index-search.test.mjs",
     "test:package": "node test/package.mjs"
   },
   "devDependencies": {

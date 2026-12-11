@@ -1,0 +1,283 @@
+import { lstat } from "node:fs/promises";
+import { basename, dirname, isAbsolute, join, relative, sep } from "node:path";
+import { DatabaseSync, type SQLOutputValue } from "node:sqlite";
+import { checkedRoot, type PdfCandidate } from "../files/discovery.js";
+import type { PdfExtractionResult } from "../pdf/extract-text.js";
+
+const APPLICATION_ID = 0x5452464c;
+const SCHEMA_VERSION = 1;
+const PROJECTION_VERSION = 1;
+
+type DocumentState = Omit<PdfCandidate, "documentId"> & {
+  documentId: string;
+  digest: string | null;
+  status: PdfExtractionResult["status"];
+  reason: string | null;
+  pageCount: number | null;
+};
+
+export type PreparedDocument = DocumentState & { pages: PdfExtractionResult["pages"] };
+type Coverage = Record<DocumentState["status"], number>;
+
+function scalar(db: DatabaseSync, sql: string): SQLOutputValue | undefined {
+  return Object.values(db.prepare(sql).get() ?? {})[0];
+}
+
+function initialize(db: DatabaseSync, root: string): void {
+  db.exec("BEGIN IMMEDIATE");
+  try {
+    const applicationId = scalar(db, "PRAGMA application_id");
+    const schemaVersion = scalar(db, "PRAGMA user_version");
+    if (applicationId === 0 && schemaVersion === 0
+      && scalar(db, "SELECT count(*) FROM sqlite_schema") === 0) {
+      db.exec(`
+        PRAGMA application_id=${APPLICATION_ID};
+        PRAGMA user_version=${SCHEMA_VERSION};
+        CREATE TABLE index_meta (
+          id INTEGER PRIMARY KEY CHECK (id = 1),
+          root TEXT NOT NULL,
+          projection INTEGER NOT NULL,
+          generation INTEGER NOT NULL CHECK (generation >= 0),
+          completed_at TEXT
+        ) STRICT;
+        CREATE TABLE documents (
+          document_id TEXT PRIMARY KEY NOT NULL,
+          relative_path TEXT UNIQUE NOT NULL,
+          document TEXT NOT NULL,
+          digest TEXT,
+          status TEXT NOT NULL CHECK (status IN ('complete','partial','failed')),
+          reason TEXT,
+          page_count INTEGER CHECK (page_count >= 1)
+        ) STRICT;
+        CREATE TABLE pages (
+          page_id INTEGER PRIMARY KEY,
+          document_id TEXT NOT NULL REFERENCES documents(document_id) ON DELETE CASCADE,
+          physical_page INTEGER NOT NULL CHECK (physical_page >= 1),
+          status TEXT NOT NULL CHECK (status IN ('text','no_extractable_text','failed')),
+          reason TEXT,
+          display_text TEXT,
+          search_text TEXT,
+          source_spans TEXT,
+          UNIQUE (document_id, physical_page)
+        ) STRICT;
+        CREATE VIRTUAL TABLE page_fts USING fts5(
+          search_text, tokenize='unicode61 remove_diacritics 0'
+        );
+      `);
+      db.prepare("INSERT INTO index_meta VALUES (1, ?, ?, 0, NULL)").run(root, PROJECTION_VERSION);
+    } else {
+      if (applicationId !== APPLICATION_ID || schemaVersion !== SCHEMA_VERSION) {
+        throw new Error("Unsupported index database. Use a compatible index or rebuild separately.");
+      }
+      const meta = db.prepare("SELECT root, projection FROM index_meta WHERE id=1").get();
+      if (meta?.root !== root) throw new Error("Index root mismatch");
+      if (meta.projection !== PROJECTION_VERSION) throw new Error("Index projection requires a rebuild");
+    }
+    db.exec("COMMIT");
+  } catch (error) {
+    if (db.isTransaction) db.exec("ROLLBACK");
+    throw error;
+  }
+}
+
+type SqliteRow = Record<string, SQLOutputValue>;
+
+function documentState(row: SqliteRow): DocumentState {
+  const { document_id, relative_path, document, digest, status, reason, page_count } = row;
+  if (typeof document_id !== "string" || typeof relative_path !== "string" || typeof document !== "string"
+    || (digest !== null && (typeof digest !== "string" || !/^[a-f0-9]{64}$/.test(digest)))
+    || (status !== "complete" && status !== "partial" && status !== "failed")
+    || (reason !== null && typeof reason !== "string")
+    || (page_count !== null && (typeof page_count !== "number" || !Number.isSafeInteger(page_count) || page_count < 1))) {
+    throw new Error("Invalid index document metadata");
+  }
+  return { documentId: document_id, relativePath: relative_path, document, digest, status, reason, pageCount: page_count };
+}
+
+function storage(db: DatabaseSync, root: string) {
+  const published = () => {
+    const meta = db.prepare("SELECT generation, completed_at FROM index_meta WHERE id=1").get();
+    const generation = meta?.generation;
+    const completedAt = meta?.completed_at;
+    if (typeof generation !== "number" || !Number.isSafeInteger(generation) || generation < 0
+      || (generation === 0 ? completedAt !== null : typeof completedAt !== "string")) {
+      throw new Error("Invalid index publication metadata");
+    }
+    return { generation, completedAt: typeof completedAt === "string" ? completedAt : null };
+  };
+
+  return {
+    root,
+    searchMetadata(documentId?: string) {
+      db.exec("BEGIN");
+      try {
+        const current = published();
+        const coverage: Coverage = { complete: 0, partial: 0, failed: 0 };
+        for (const row of db.prepare("SELECT status, count(*) AS count FROM documents GROUP BY status").all()) {
+          if ((row.status !== "complete" && row.status !== "partial" && row.status !== "failed")
+            || typeof row.count !== "number") throw new Error("Invalid index coverage");
+          coverage[row.status] = row.count;
+        }
+        if (documentId && !db.prepare("SELECT 1 FROM documents WHERE document_id=?").get(documentId)) {
+          throw new Error("Unknown document ID");
+        }
+        db.exec("COMMIT");
+        return { ...current, coverage };
+      } catch (error) {
+        if (db.isTransaction) db.exec("ROLLBACK");
+        throw error;
+      }
+    },
+
+    verifyGeneration(expected: number) {
+      if (published().generation !== expected) throw new Error("Index changed during search. Retry the query.");
+    },
+
+    candidateBatch(expected: number, phrase: string | null, name: string | null, documentId: string | null,
+      limit: number, offset: number) {
+      db.exec("BEGIN");
+      try {
+        if (published().generation !== expected) throw new Error("Index changed during search. Retry the query.");
+        const source = phrase === null
+          ? "pages p"
+          : "page_fts JOIN pages p ON p.page_id=page_fts.rowid";
+        const rows = db.prepare(`
+          SELECT d.*, p.page_id, p.physical_page, p.display_text, p.search_text, p.source_spans
+          FROM ${source} JOIN documents d ON d.document_id=p.document_id
+          WHERE ${phrase === null ? "" : "page_fts MATCH ? AND "}
+            p.status='text' AND d.status IN ('complete','partial')
+            AND (? IS NULL OR instr(d.document, ?) > 0)
+            AND (? IS NULL OR d.document_id = ?)
+          ORDER BY ${phrase === null ? "" : "bm25(page_fts), "}d.relative_path, p.physical_page
+          LIMIT ? OFFSET ?
+        `).all(...(phrase === null ? [] : [phrase]), name, name, documentId, documentId, limit, offset);
+        db.exec("COMMIT");
+        return rows.map(row => {
+          const doc = documentState(row);
+          const { page_id, physical_page, display_text, search_text, source_spans } = row;
+          if (doc.digest === null || doc.pageCount === null
+            || typeof page_id !== "number" || !Number.isSafeInteger(page_id)
+            || typeof physical_page !== "number" || !Number.isSafeInteger(physical_page)
+            || physical_page < 1 || physical_page > doc.pageCount
+            || typeof display_text !== "string" || typeof search_text !== "string"
+            || typeof source_spans !== "string") throw new Error("Invalid indexed page");
+          return { ...doc, digest: doc.digest, pageId: page_id, page: physical_page,
+            displayText: display_text, searchText: search_text, sourceSpans: source_spans };
+        });
+      } catch (error) {
+        if (db.isTransaction) db.exec("ROLLBACK");
+        throw error;
+      }
+    },
+
+    snapshot() {
+      db.exec("BEGIN");
+      try {
+        const current = published();
+        const documents = db.prepare("SELECT * FROM documents ORDER BY relative_path").all().map(documentState);
+        const coverage: Coverage = { complete: 0, partial: 0, failed: 0 };
+        for (const doc of documents) coverage[doc.status]++;
+        db.exec("COMMIT");
+        return { ...current, coverage, documents };
+      } catch (error) {
+        if (db.isTransaction) db.exec("ROLLBACK");
+        throw error;
+      }
+    },
+
+    publish(expectedGeneration: number, replaced: readonly PreparedDocument[], removed: readonly string[]) {
+      db.exec("BEGIN IMMEDIATE");
+      try {
+        if (published().generation !== expectedGeneration) {
+          db.exec("ROLLBACK");
+          return null;
+        }
+        const deleteFts = db.prepare(
+          "DELETE FROM page_fts WHERE rowid IN (SELECT page_id FROM pages WHERE document_id=?)",
+        );
+        const deleteDocument = db.prepare("DELETE FROM documents WHERE document_id=?");
+        const insertDocument = db.prepare("INSERT INTO documents VALUES (?, ?, ?, ?, ?, ?, ?)");
+        const insertPage = db.prepare(`
+          INSERT INTO pages(document_id, physical_page, status, reason, display_text, search_text, source_spans)
+          VALUES (?, ?, ?, ?, ?, ?, ?)
+        `);
+        const insertFts = db.prepare("INSERT INTO page_fts(rowid, search_text) VALUES (?, ?)");
+        function remove(id: string) {
+          deleteFts.run(id);
+          deleteDocument.run(id);
+        }
+        for (const id of removed) remove(id);
+        for (const doc of replaced) {
+          remove(doc.documentId);
+          insertDocument.run(doc.documentId, doc.relativePath, doc.document, doc.digest,
+            doc.status, doc.reason, doc.pageCount);
+          for (const page of doc.pages) {
+            if (page.status === "failed") {
+              insertPage.run(doc.documentId, page.page, page.status, page.reason, null, null, null);
+              continue;
+            }
+            const { lastInsertRowid } = insertPage.run(doc.documentId, page.page, page.status,
+              null, page.displayText, page.searchText, JSON.stringify(page.searchSpans));
+            if (page.status === "text" && page.searchText) insertFts.run(lastInsertRowid, page.searchText);
+          }
+        }
+
+        const coverage: Coverage = { complete: 0, partial: 0, failed: 0 };
+        for (const row of db.prepare("SELECT status, count(*) AS count FROM documents GROUP BY status").all()) {
+          if ((row.status !== "complete" && row.status !== "partial" && row.status !== "failed")
+            || typeof row.count !== "number") throw new Error("Invalid index coverage");
+          coverage[row.status] = row.count;
+        }
+        const next = expectedGeneration + 1;
+        if (!Number.isSafeInteger(next)) throw new Error("Index generation overflow");
+        const completedAt = new Date().toISOString();
+        db.prepare("UPDATE index_meta SET generation=?, completed_at=? WHERE id=1").run(next, completedAt);
+        db.exec("COMMIT");
+        return { generation: next, completedAt, coverage };
+      } catch (error) {
+        if (db.isTransaction) db.exec("ROLLBACK");
+        throw error;
+      }
+    },
+
+    close() {
+      db.close();
+    },
+  };
+}
+
+export type IndexStorage = ReturnType<typeof storage>;
+
+// The internal caller supplies an existing, app-owned private store directory.
+export async function openIndex(databasePath: string, allowedRoot: string): Promise<IndexStorage> {
+  if (!isAbsolute(databasePath) || basename(databasePath) !== "index.sqlite") {
+    throw new Error("Expected an absolute index.sqlite path");
+  }
+  const root = await checkedRoot(allowedRoot);
+  const parent = await checkedRoot(dirname(databasePath));
+  const fromRoot = relative(root, parent);
+  if (!isAbsolute(fromRoot) && fromRoot !== ".." && !fromRoot.startsWith(`..${sep}`)) {
+    throw new Error("Index storage must be outside the PDF root");
+  }
+  if (process.platform !== "win32" && ((await lstat(parent)).mode & 0o077) !== 0) {
+    throw new Error("Index directory must be private");
+  }
+  const path = join(parent, "index.sqlite");
+  for (const suffix of ["", "-journal", "-wal", "-shm"]) {
+    const entry = `${path}${suffix}`;
+    const info = await lstat(entry).catch((error: NodeJS.ErrnoException) => {
+      if (error.code !== "ENOENT") throw error;
+    });
+    if (info && (!info.isFile() || info.nlink !== 1)) throw new Error("Unsafe index file");
+  }
+  const db = new DatabaseSync(path, { allowExtension: false });
+  try {
+    db.exec("PRAGMA foreign_keys=ON; PRAGMA busy_timeout=100; PRAGMA synchronous=FULL");
+    initialize(db, root);
+    if (scalar(db, "PRAGMA journal_mode=DELETE") !== "delete") throw new Error("Unsupported journal mode");
+    return storage(db, root);
+  } catch (error) {
+    db.close();
+    throw error;
+  }
+}
