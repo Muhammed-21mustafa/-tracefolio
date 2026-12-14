@@ -74,27 +74,33 @@ $sid = [Security.Principal.SecurityIdentifier]
 $me = [Security.Principal.WindowsIdentity]::GetCurrent().User
 $trusted = @($me.Value, 'S-1-5-18', 'S-1-5-32-544')
 $installer = 'S-1-5-80-956008885-3418522649-1831038044-1853292631-2271478464'
+function Reject-Entry($code) {
+  Write-Output ($code + ':' + $kind)
+  exit 0
+}
 function Assert-PrivateEntry($item, $privateEntry) {
-  if ($item.Attributes -band [IO.FileAttributes]::ReparsePoint) { throw 'redirect' }
+  if ($item.Attributes -band [IO.FileAttributes]::ReparsePoint) { Reject-Entry 'INDEX_REPARSE_POINT' }
   $acl = $item.GetAccessControl()
   $owner = $acl.GetOwner($sid).Value
-  if ($privateEntry -and $owner -ne $me.Value) { throw 'owner' }
-  if ($owner -notin $trusted -and $owner -ne $installer) { throw 'owner' }
+  if ($privateEntry -and $owner -eq 'S-1-5-32-544') { Reject-Entry 'INDEX_ACL_OWNER_ADMIN_GROUP' }
+  if ($privateEntry -and $owner -ne $me.Value) { Reject-Entry 'INDEX_ACL_OWNER_INVALID' }
+  if ($owner -notin $trusted -and $owner -ne $installer) { Reject-Entry 'INDEX_ACL_OWNER_INVALID' }
   $raw = [Security.AccessControl.RawSecurityDescriptor]::new($acl.GetSecurityDescriptorBinaryForm(),0)
-  if ($null -eq $raw.DiscretionaryAcl) { throw 'null acl' }
+  if ($null -eq $raw.DiscretionaryAcl) { Reject-Entry 'INDEX_ACL_UNSUPPORTED' }
   foreach ($ace in $raw.DiscretionaryAcl) {
     if ($ace.AceType -eq 'AccessDenied') { continue }
-    if ($ace.AceType -ne 'AccessAllowed') { throw 'unknown ace' }
+    if ($ace.AceType -ne 'AccessAllowed') { Reject-Entry 'INDEX_ACL_UNSUPPORTED' }
     if ($ace.SecurityIdentifier.Value -in $trusted) { continue }
-    if ($privateEntry) { throw 'foreign access' }
+    if ($privateEntry) { Reject-Entry 'INDEX_ACL_UNTRUSTED_GRANT' }
     if ([int]$ace.AceFlags -band [int][Security.AccessControl.AceFlags]::InheritOnly) { continue }
     # DELETE, DELETE_CHILD, WRITE_DAC, WRITE_OWNER, GENERIC_WRITE/ALL.
-    if ($ace.AccessMask -band 0x500D0040) { throw 'unsafe ancestor' }
+    if ($ace.AccessMask -band 0x500D0040) { Reject-Entry 'INDEX_ACL_UNSAFE_ANCESTOR' }
   }
 }
 $privateEntry = $false
 foreach ($path in ($env:TRACEFOLIO_DIRS -split '\|')) {
   if ($path -ceq $env:TRACEFOLIO_APP) { $privateEntry = $true }
+  $kind = if ($privateEntry) { 'directory' } else { 'ancestor' }
   $dir = [IO.DirectoryInfo]::new($path)
   if (!$dir.Exists) {
     if ($env:TRACEFOLIO_CREATE -ne 'yes') { throw 'missing' }
@@ -113,29 +119,39 @@ foreach ($path in ($env:TRACEFOLIO_DIRS -split '\|')) {
 }
 if (!$privateEntry) { throw 'invalid private path' }
 foreach ($suffix in @('', '-journal', '-wal', '-shm')) {
+  $kind = if ($suffix) { 'sidecar' } else { 'database' }
   $file = [IO.FileInfo]::new($env:TRACEFOLIO_DB + $suffix)
   if ($file.Exists) { Assert-PrivateEntry $file $true }
 }
 'verified'
 `;
 
+function securityError(code: string, kind = "tool") {
+  return Object.assign(new Error(`Windows index ACL check failed (${code}, ${kind})`), { code, kind });
+}
+
 async function checkWindows(dirs: string[], app: string, path: string, create: boolean) {
   const system = process.env.SystemRoot;
   if (!system || !/^[a-z]:\\/i.test(system) || normalize(system) !== system) {
-    throw new Error("Windows ACL tool unavailable");
+    throw securityError("INDEX_SECURITY_TOOL_FAILED");
   }
   const tool = join(system, "System32", "WindowsPowerShell", "v1.0", "powershell.exe");
+  let result: string;
   try {
     const { stdout } = await execute(tool, ["-NoLogo", "-NoProfile", "-NonInteractive", "-Command", windowsPolicy], {
       windowsHide: true, timeout: 15000, maxBuffer: 16384,
       env: { ...process.env, TRACEFOLIO_DIRS: dirs.join("|"), TRACEFOLIO_APP: app,
         TRACEFOLIO_DB: path, TRACEFOLIO_CREATE: create ? "yes" : "no" },
     });
-    if (stdout.trim() === "verified") return;
+    result = stdout.trim();
   } catch {
     // Do not expose script diagnostics containing local paths.
+    throw securityError("INDEX_SECURITY_TOOL_FAILED");
   }
-  throw new Error("Windows index ACL or reparse verification failed");
+  if (result === "verified") return;
+  const match = /^(INDEX_(?:REPARSE_POINT|ACL_(?:OWNER_ADMIN_GROUP|OWNER_INVALID|UNSUPPORTED|UNTRUSTED_GRANT|UNSAFE_ANCESTOR))):(ancestor|directory|database|sidecar)$/.exec(result);
+  if (match?.[1] && match[2]) throw securityError(match[1], match[2]);
+  throw securityError("INDEX_SECURITY_TOOL_OUTPUT");
 }
 
 export async function prepareStore(path: string, root: string, applicationDirectory?: string) {
