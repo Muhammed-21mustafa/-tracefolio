@@ -58,6 +58,31 @@ test("matches complete versions after punctuation without exposing a base or inn
   await assert.rejects(searchIndex(index, { query: "2.4-" }), /Invalid search query/);
 });
 
+test("prefixed versions take priority over dotted names in PDF search", async t => {
+  const { index } = await fixture(t, [["pdf/version-prefixes.pdf", "prefixes.pdf"]]);
+  for (const [query, expected] of [
+    ["2.4", [[4, 8, 11], [5, 8, 11]]],
+    ["v2.4", [[2, 3, 7], [3, 8, 12]]],
+    ["v1.2.4", [[1, 3, 9]]],
+    ["2.4-beta", [[6, 8, 16]]],
+    ["v2.4.1", [[7, 8, 14]]],
+    ["v2.4-beta", [[8, 8, 17]]],
+    [".NET", [[9, 0, 4]]],
+    ["C++", [[9, 9, 12]]],
+    ["foo.bar", [[10, 0, 7]]],
+  ]) {
+    await t.test(query, async () => {
+      const result = await searchIndex(index, { query, limit: 10 });
+      assert.equal(result.status, "ok");
+      const hits = result.hits.toSorted((a, b) => a.page - b.page);
+      assert.deepEqual(hits.map(hit => [hit.page, hit.match.start, hit.match.end]), expected);
+      for (const { match, context, excerpt } of hits) {
+        assert.equal(excerpt.slice(match.start - context.start, match.end - context.start), query);
+      }
+    });
+  }
+});
+
 test("matches complete technical expressions on the expected PDF pages", async t => {
   const { index } = await fixture(t, terms, termsOptions);
   for (const [query, page, original, start] of [

@@ -1,6 +1,7 @@
-# Status · 2026-12-11
+# Status · 2026-12-14
 
-- **Step 2.2a — awaiting review.** The version-boundary regression reproduced two extra pages for `2.4` before the matcher fix. After the fix, Windows targeted search and refresh suites passed 39 checks with one POSIX permission check skipped. [Regression test](../test/index-search.test.mjs)
+- **Step 2.2a — reviewed.** The version-boundary regression reproduced two extra pages for `2.4` before the matcher fix. After the fix, Windows targeted search and refresh suites passed 39 checks with one POSIX permission check skipped. [Regression test](../test/index-search.test.mjs)
+- **Step 2.2b — awaiting review.** [Version precedence](PHASE_03_02_VALIDATION_PLAN.md#step-22b-version-precedence) fixed an extra hit for `2.4` and missed hits for `v2.4` and `v1.2.4` in the new PDF. Windows, Node 22.22.1: 49 targeted checks passed, one POSIX check skipped. Full suite: 72 passed, one skipped, one failure creating a symlink (EPERM). The junction check passed.
 
 - **Phase 01** — Local CLI and discovery work complete. [MVP security boundary](SECURITY.md) approved. Hosted checks are recorded below.
 - **Passed** — Windows x64, Node 22.22.1, npm 10.9.4. Strict typecheck, lint, build, 3 CLI tests, dry-run inventory and real prepack. Clean offline install without development tools passed via Windows shim and direct Node in a Unicode path with spaces.

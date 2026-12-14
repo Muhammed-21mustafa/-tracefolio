@@ -46,6 +46,10 @@ The production integration suite checks the extracted pages of `search-terms.pdf
 - An attached version suffix starts with a sign followed by a letter or digit. A trailing hyphen alone terminates the version, so `2.4` matches the first three characters of `2.4-`. It excludes `2.4-beta`, `2.4+build`, `2.40` and `2.4.1`. The full query `2.4.1` excludes `2.4.10`.
 - `timeoutMs` matches a whole identifier, including the member in `obj.timeoutMs`. `HTTP status` matches successive terms separated by normalized whitespace on the same page. Case, punctuation and intervening words remain significant. NFC-equivalent queries return the literal display span, including combining marks.
 
+### Step 2.2b version precedence
+
+When a complete version begins immediately after a dot, that dot separates the version from preceding text. Check the same version grammar before accepting a dotted name. In `...v1.2.4` only the complete version matches a version query. In `...v2.4` the query `v2.4` matches display range [3, 7). The lowercase prefix remains significant. The ten pages of `version-prefixes.pdf` also cover unprefixed versions, suffixes, `.NET`, `C++` and `foo.bar`.
+
 ### Open decisions and fixture pairs
 
 Step 2.2 resolves the examples specified above. For remaining pairs, record match, no match or unsupported query before extending the grammar.

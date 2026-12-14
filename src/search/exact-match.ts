@@ -3,10 +3,12 @@ export interface TextRange {
   end: number;
 }
 
-// Recognize dotted versions and symbol-bearing names before ordinary identifiers.
-// Once a ++ or # suffix begins, its contiguous symbols belong to the same name.
-// A dot may introduce a version; internal numeric components are consumed together.
-const token = /(?<![\p{L}\p{M}\p{N}_$])v?[0-9]+(?:\.[0-9]+)+(?:[-+][\p{L}\p{N}]+(?:[.-][\p{L}\p{N}]+)*)*(?![\p{L}\p{M}\p{N}_$]|\.[0-9])|(?<![\p{L}\p{M}\p{N}_$])\.[\p{L}][\p{L}\p{M}\p{N}_$]*|[\p{L}\p{M}\p{N}_$]+(?:(?:\+\+|#)[+#]*[\p{L}\p{M}\p{N}_$]*)?/gu;
+// A suffix begins with a sign. Further components can also use dots.
+const version = /(?<![\p{L}\p{M}\p{N}_$])v?[0-9]+(?:\.[0-9]+)+(?:[-+][\p{L}\p{N}]+(?:[.+-][\p{L}\p{N}]+)*)?(?![\p{L}\p{M}\p{N}_$]|\.[0-9])/u;
+// Leave the dot as punctuation when a complete version follows it.
+const dottedName = String.raw`(?<![\p{L}\p{M}\p{N}_$])\.(?!${version.source})\p{L}[\p{L}\p{M}\p{N}_$]*`;
+const identifier = /[\p{L}\p{M}\p{N}_$]+(?:(?:\+\+|#)[+#]*[\p{L}\p{M}\p{N}_$]*)?/u;
+const token = new RegExp([version.source, dottedName, identifier.source].join("|"), "gu");
 
 export function exactMatch(text: string, query: string): TextRange | undefined {
   const ends = new Set<number>();
