@@ -68,7 +68,7 @@ async function checkPosix(path: string, privateEntry: boolean, file: boolean) {
 
 // Fixed Windows PowerShell program. Paths are data, never script arguments.
 // Accept a narrow DACL instead of attempting to emulate Windows AccessCheck.
-const windowsPolicy = String.raw`
+export const windowsAclChecks = `
 $ErrorActionPreference = 'Stop'
 $sid = [Security.Principal.SecurityIdentifier]
 $me = [Security.Principal.WindowsIdentity]::GetCurrent().User
@@ -76,16 +76,13 @@ $trusted = @($me.Value, 'S-1-5-18', 'S-1-5-32-544')
 $installer = 'S-1-5-80-956008885-3418522649-1831038044-1853292631-2271478464'
 function Reject-Entry($code) {
   Write-Output ($code + ':' + $kind)
-  exit 0
+  exit 2
 }
-function Assert-PrivateEntry($item, $privateEntry) {
-  if ($item.Attributes -band [IO.FileAttributes]::ReparsePoint) { Reject-Entry 'INDEX_REPARSE_POINT' }
-  $acl = $item.GetAccessControl()
-  $owner = $acl.GetOwner($sid).Value
+function Assert-Descriptor($raw, $privateEntry) {
+  $owner = $raw.Owner.Value
   if ($privateEntry -and $owner -eq 'S-1-5-32-544') { Reject-Entry 'INDEX_ACL_OWNER_ADMIN_GROUP' }
   if ($privateEntry -and $owner -ne $me.Value) { Reject-Entry 'INDEX_ACL_OWNER_INVALID' }
   if ($owner -notin $trusted -and $owner -ne $installer) { Reject-Entry 'INDEX_ACL_OWNER_INVALID' }
-  $raw = [Security.AccessControl.RawSecurityDescriptor]::new($acl.GetSecurityDescriptorBinaryForm(),0)
   if ($null -eq $raw.DiscretionaryAcl) { Reject-Entry 'INDEX_ACL_UNSUPPORTED' }
   foreach ($ace in $raw.DiscretionaryAcl) {
     if ($ace.AceType -eq 'AccessDenied') { continue }
@@ -97,13 +94,22 @@ function Assert-PrivateEntry($item, $privateEntry) {
     if ($ace.AccessMask -band 0x500D0040) { Reject-Entry 'INDEX_ACL_UNSAFE_ANCESTOR' }
   }
 }
+function Assert-PrivateEntry($item, $privateEntry) {
+  if ($item.Attributes -band [IO.FileAttributes]::ReparsePoint) { Reject-Entry 'INDEX_REPARSE_POINT' }
+  $acl = $item.GetAccessControl()
+  $raw = [Security.AccessControl.RawSecurityDescriptor]::new($acl.GetSecurityDescriptorBinaryForm(),0)
+  Assert-Descriptor $raw $privateEntry
+}
+`;
+
+const windowsPolicy = windowsAclChecks + String.raw`
 $privateEntry = $false
 foreach ($path in ($env:TRACEFOLIO_DIRS -split '\|')) {
   if ($path -ceq $env:TRACEFOLIO_APP) { $privateEntry = $true }
   $kind = if ($privateEntry) { 'directory' } else { 'ancestor' }
   $dir = [IO.DirectoryInfo]::new($path)
   if (!$dir.Exists) {
-    if ($env:TRACEFOLIO_CREATE -ne 'yes') { throw 'missing' }
+    if ($env:TRACEFOLIO_CREATE -ne 'directories') { throw 'missing' }
     $acl = [Security.AccessControl.DirectorySecurity]::new()
     $acl.SetAccessRuleProtection($true,$false)
     $acl.SetOwner($me)
@@ -118,10 +124,26 @@ foreach ($path in ($env:TRACEFOLIO_DIRS -split '\|')) {
   Assert-PrivateEntry $dir $privateEntry
 }
 if (!$privateEntry) { throw 'invalid private path' }
+if ($env:TRACEFOLIO_CREATE -eq 'database') {
+  # The access token's default owner may be Administrators. Supply the user
+  # at exclusive creation, never take ownership of an existing file.
+  $security = [Security.AccessControl.FileSecurity]::new()
+  $security.SetOwner($me)
+  $security.SetAccessRuleProtection($true,$false)
+  foreach ($id in $trusted) {
+    $security.AddAccessRule([Security.AccessControl.FileSystemAccessRule]::new(
+      $sid::new($id),'FullControl','Allow'))
+  }
+  $stream = [IO.FileStream]::new($env:TRACEFOLIO_DB, [IO.FileMode]::CreateNew,
+    [Security.AccessControl.FileSystemRights]::FullControl, [IO.FileShare]::None,
+    4096, [IO.FileOptions]::None, $security)
+  $stream.Dispose()
+}
 foreach ($suffix in @('', '-journal', '-wal', '-shm')) {
   $kind = if ($suffix) { 'sidecar' } else { 'database' }
   $file = [IO.FileInfo]::new($env:TRACEFOLIO_DB + $suffix)
   if ($file.Exists) { Assert-PrivateEntry $file $true }
+  elseif (!$suffix -and $env:TRACEFOLIO_CREATE -eq 'database') { throw 'missing database' }
 }
 'verified'
 `;
@@ -130,26 +152,30 @@ function securityError(code: string, kind = "tool") {
   return Object.assign(new Error(`Windows index ACL check failed (${code}, ${kind})`), { code, kind });
 }
 
-async function checkWindows(dirs: string[], app: string, path: string, create: boolean) {
+async function checkWindows(dirs: string[], app: string, path: string, create: "directories" | "database" | "none") {
   const system = process.env.SystemRoot;
   if (!system || !/^[a-z]:\\/i.test(system) || normalize(system) !== system) {
     throw securityError("INDEX_SECURITY_TOOL_FAILED");
   }
   const tool = join(system, "System32", "WindowsPowerShell", "v1.0", "powershell.exe");
-  let result: string;
+  let rejection: string;
   try {
     const { stdout } = await execute(tool, ["-NoLogo", "-NoProfile", "-NonInteractive", "-Command", windowsPolicy], {
       windowsHide: true, timeout: 15000, maxBuffer: 16384,
       env: { ...process.env, TRACEFOLIO_DIRS: dirs.join("|"), TRACEFOLIO_APP: app,
-        TRACEFOLIO_DB: path, TRACEFOLIO_CREATE: create ? "yes" : "no" },
+        TRACEFOLIO_DB: path, TRACEFOLIO_CREATE: create },
     });
-    result = stdout.trim();
-  } catch {
+    if (stdout.trim() === "verified") return;
+    rejection = "";
+  } catch (error) {
     // Do not expose script diagnostics containing local paths.
-    throw securityError("INDEX_SECURITY_TOOL_FAILED");
+    if (!(error instanceof Error && "code" in error && error.code === 2 &&
+      "stdout" in error && typeof error.stdout === "string")) {
+      throw securityError("INDEX_SECURITY_TOOL_FAILED");
+    }
+    rejection = error.stdout.trim();
   }
-  if (result === "verified") return;
-  const match = /^(INDEX_(?:REPARSE_POINT|ACL_(?:OWNER_ADMIN_GROUP|OWNER_INVALID|UNSUPPORTED|UNTRUSTED_GRANT|UNSAFE_ANCESTOR))):(ancestor|directory|database|sidecar)$/.exec(result);
+  const match = /^(INDEX_(?:REPARSE_POINT|ACL_(?:OWNER_ADMIN_GROUP|OWNER_INVALID|UNSUPPORTED|UNTRUSTED_GRANT|UNSAFE_ANCESTOR))):(ancestor|directory|database|sidecar)$/.exec(rejection);
   if (match?.[1] && match[2]) throw securityError(match[1], match[2]);
   throw securityError("INDEX_SECURITY_TOOL_OUTPUT");
 }
@@ -166,7 +192,7 @@ export async function prepareStore(path: string, root: string, applicationDirect
   const start = dirs.indexOf(app);
   if (start < 0) throw new Error("Invalid index directory");
   if (process.platform === "win32") {
-    await checkWindows(dirs, app, path, applicationDirectory !== undefined);
+    await checkWindows(dirs, app, path, applicationDirectory ? "directories" : "none");
   } else {
     for (const [i, dir] of dirs.entries()) {
       if (applicationDirectory && !(await inspect(dir))) {
@@ -191,9 +217,14 @@ export async function prepareStore(path: string, root: string, applicationDirect
   }
   // SQLite's default creation mode depends on umask. Reserve a private file.
   if (!(await inspect(path))) {
-    const handle = await open(path, "wx", 0o600);
-    await handle.close();
-    if (process.platform === "win32") await checkWindows(dirs, app, path, false);
-    else await checkPosix(path, true, true);
+    if (process.platform === "win32") {
+      await checkWindows(dirs, app, path, "database");
+      const info = await lstat(path);
+      if (!info.isFile() || info.nlink !== 1) throw new Error("Unsafe index file");
+    } else {
+      const handle = await open(path, "wx", 0o600);
+      await handle.close();
+      await checkPosix(path, true, true);
+    }
   }
 }

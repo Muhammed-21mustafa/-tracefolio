@@ -9,6 +9,7 @@ import { readPdfCandidate } from "../dist/files/read-pdf.js";
 import { openIndex } from "../dist/index/storage.js";
 import { refreshIndex } from "../dist/index/refresh.js";
 import { mapSearchRange } from "../dist/pdf/normalize-text.js";
+import { ownFixture } from "./private-fixture.mjs";
 
 const A = "A/manual.pdf";
 const B = "B/manual.pdf";
@@ -26,6 +27,7 @@ async function fixture(t) {
   const store = join(dir, "store");
   const path = join(store, "index.sqlite");
   await mkdir(store, { mode: 0o700 });
+  ownFixture(store);
   await mkdir(join(root, "A"), { recursive: true });
   await mkdir(join(root, "B"));
   for (const filename of [A, B]) {

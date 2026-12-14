@@ -9,6 +9,7 @@ import { openIndex } from "../dist/index/storage.js";
 import { normalizeText } from "../dist/pdf/normalize-text.js";
 import { exactMatch } from "../dist/search/exact-match.js";
 import { searchIndex } from "../dist/search/search.js";
+import { ownFixture } from "./private-fixture.mjs";
 
 const A = "A/manual.pdf";
 const B = "B/manual.pdf";
@@ -25,6 +26,7 @@ async function fixture(t, files, options = refreshOptions) {
   const store = join(dir, "store");
   await mkdir(root);
   await mkdir(store, { mode: 0o700 });
+  ownFixture(store);
   for (const [source, path] of files) {
     if (path.includes("/")) await mkdir(join(root, path.split("/")[0]), { recursive: true });
     await copyFile(new URL(`./fixtures/${source}`, import.meta.url), join(root, path));
