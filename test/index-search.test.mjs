@@ -15,7 +15,12 @@ const B = "B/manual.pdf";
 const refreshOptions = { preparationBytes: 100_000 };
 
 async function fixture(t, files, options = refreshOptions) {
-  const dir = await realpath(await mkdtemp(join(tmpdir(), "tracefolio-search-")));
+  const dir = await realpath(await mkdtemp(join(process.platform === "win32" ? process.env.LOCALAPPDATA : tmpdir(), "tracefolio-search-")));
+  let index;
+  t.after(async () => {
+    index?.close();
+    await rm(dir, { recursive: true, force: true });
+  });
   const root = join(dir, "pdfs");
   const store = join(dir, "store");
   await mkdir(root);
@@ -24,11 +29,7 @@ async function fixture(t, files, options = refreshOptions) {
     if (path.includes("/")) await mkdir(join(root, path.split("/")[0]), { recursive: true });
     await copyFile(new URL(`./fixtures/${source}`, import.meta.url), join(root, path));
   }
-  const index = await openIndex(join(store, "index.sqlite"), root);
-  t.after(async () => {
-    index.close();
-    await rm(dir, { recursive: true, force: true });
-  });
+  index = await openIndex(join(store, "index.sqlite"), root);
   const refresh = await refreshIndex(index, options);
   assert.equal(refresh.published, true, JSON.stringify(refresh));
   return { index, root };

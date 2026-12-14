@@ -28,6 +28,14 @@ Phase 02.4 caps input bytes before parsing and rejects excessive page counts bef
 | Prompt injection | Mark excerpts as untrusted evidence. Tool input cannot change root, write files or execute commands. Escape terminal control sequences. | PDF instructing the assistant to read a neighboring secret |
 | Index disclosure or tampering | Private per-user storage with restrictive permissions or ACLs. Validate ownership, schema, root identity and source digest. Reject redirected store paths. | Foreign, corrupt or stale store and changed permissions |
 
+## Private index storage
+
+The writer reserves the application tree outside the PDF root. Reject containment in either direction and compare existing directory identities to detect aliases before creation. Check directory components, the database and existing journal, WAL and SHM files. Reject links, non-regular database files and multiple hard links. Recheck the canonical parent and root before opening. Refuse unsafe existing permissions instead of changing them. [Implementation](../src/index/security.ts)
+
+- On POSIX the effective user owns private entries. Create directories with mode 0700 and reserve new databases exclusively with mode 0600. Reject group or other access on private entries. Ancestors require user or root ownership and no group or other writes except sticky directories. On macOS the writer also checks extended ACL grants with `/bin/ls -lde`.
+- On Windows a bounded, noninteractive Windows PowerShell process checks reparse attributes, ownership and DACLs. New directories receive protected ACLs. Private entries must belong to the current user. Allow entries may name only that user's SID, SYSTEM and built-in Administrators. Ancestors also permit TrustedInstaller ownership and reject untrusted delete, delete-child, ACL/owner changes and generic write/all grants. Unsupported ACL forms, unavailable tools and failed verification stop opening. This conservative policy can reject legitimate managed profiles.
+- The local launcher, OS tools and process environment (including SystemRoot and user data locations) are trusted. Use local filesystems. A drive-letter path alone cannot prove a local volume. Path checks cannot prevent hostile concurrent substitution by the same user. The checks cover existing sidecars at opening. SQLite may create transient files later within the private directory. Read-only opening and recovery behavior require separate validation.
+
 ## Data lifecycle
 
 The index contains plaintext derived from PDFs. Include journals, temporary files and backups in retention guidance. Prefer in-memory parser buffers. Securely create any required temporary files in private storage and clean up on exit or recovery. Document the actual store location and removal procedure with processes stopped. Ordinary deletion cannot guarantee erasure from backups.

@@ -16,7 +16,12 @@ const ORIGINAL_A = "e6411d498b8ed376e61e24583eb3dbcbf7f9e6667c075b94563fbe06ccdb
 const options = { preparationBytes: 100_000 };
 
 async function fixture(t) {
-  const dir = await realpath(await mkdtemp(join(tmpdir(), "tracefolio-index-")));
+  const dir = await realpath(await mkdtemp(join(process.platform === "win32" ? process.env.LOCALAPPDATA : tmpdir(), "tracefolio-index-")));
+  let index;
+  t.after(async () => {
+    index?.close();
+    await rm(dir, { recursive: true, force: true });
+  });
   const root = join(dir, "pdfs");
   const store = join(dir, "store");
   const path = join(store, "index.sqlite");
@@ -26,11 +31,7 @@ async function fixture(t) {
   for (const filename of [A, B]) {
     await copyFile(new URL(`./fixtures/trace/${filename}`, import.meta.url), join(root, filename));
   }
-  let index = await openIndex(path, root);
-  t.after(async () => {
-    index.close();
-    await rm(dir, { recursive: true, force: true });
-  });
+  index = await openIndex(path, root);
   return { root, path, get index() { return index; }, async reopen() {
     const next = await openIndex(path, root);
     index.close();

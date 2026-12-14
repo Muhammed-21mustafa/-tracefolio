@@ -6,7 +6,19 @@
 
 One npm package with a compiled JavaScript executable. Proposed commands are `index --root <absolute-directory>`, `search --root <absolute-directory> --query <terms>` and `serve --root <absolute-directory>`. Search accepts optional document name, ID and limit flags. The owner supplies the root in process arguments. No current-directory fallback, environment override or root selection by a tool.
 
-`index` builds or refreshes a snapshot. `search` and the stdio server share read-only retrieval. Each invocation resolves the same private, OS-specific per-user store keyed by canonical root identity. Refuse an identity mismatch. Missing indexes produce setup guidance. Keep writes outside the document folder.
+The planned `index` command builds or refreshes a snapshot. The planned `search` command and stdio server share read-only retrieval. Missing indexes should produce setup guidance. CLI integration and read-only SQLite opening are pending.
+
+### Step 3.1a · internal writer
+
+[`indexLocation`](../src/index/location.ts) checks the authorized PDF root without creating directories. It uses the full lowercase SHA-256 hex digest of the canonical root's UTF-8 bytes as a directory key. The database path is `<application directory>/indexes/<key>/index.sqlite`.
+
+| Platform | Application directory |
+|---|---|
+| Windows | `%LOCALAPPDATA%\Tracefolio` |
+| macOS | `~/Library/Application Support/Tracefolio` |
+| Linux | `$XDG_DATA_HOME/tracefolio` or `~/.local/share/tracefolio` for unset, empty or relative XDG values |
+
+[`openRootIndex`](../src/index/storage.ts) prepares the private tree and opens the writer. The internal explicit-path opener uses the same checks for an existing private directory. Both retain the stored root comparison. A path key locates a store, the guarded reader verifies each source digest, and document IDs still bind the root and relative path. Moving a root selects a new store. Two processes must share the same user data base and canonical root to reuse an index. [Access policy](SECURITY.md#private-index-storage)
 
 ```mermaid
 flowchart LR
@@ -25,7 +37,7 @@ flowchart LR
 | `src/cli` and `src/mcp` | Argument parsing, process lifecycle and protocol adaptation |
 | `src/application` | Index and search operations, common results and error types |
 | `src/files` and `src/pdf` | Root policy, bounded reads and page extraction |
-| `src/storage` and `src/search` | Snapshot transactions, query construction, ranking and excerpts |
+| `src/index` and `src/search` | Private store resolution, snapshot transactions, query construction, ranking and excerpts |
 | `test/fixtures`, `test/integration`, `test/evaluation` | Synthetic manuals, installed-process tests and gold labels |
 | `.github/workflows`, `dist` | OS matrix and generated package entry point |
 

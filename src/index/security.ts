@@ -1,0 +1,183 @@
+import { execFile } from "node:child_process";
+import { lstat, mkdir, open } from "node:fs/promises";
+import { basename, dirname, isAbsolute, join, normalize } from "node:path";
+import { promisify } from "node:util";
+import { checkedRoot } from "../files/discovery.js";
+import { checkSeparation } from "./location.js";
+
+const execute = promisify(execFile);
+const suffixes = ["", "-journal", "-wal", "-shm"];
+
+async function inspect(path: string) {
+  try {
+    return await lstat(path, { bigint: true });
+  } catch (error) {
+    if (error instanceof Error && "code" in error && error.code === "ENOENT") return undefined;
+    throw error;
+  }
+}
+
+function ancestors(path: string) {
+  const paths = [path];
+  for (let p = path; dirname(p) !== p; p = dirname(p)) paths.unshift(dirname(p));
+  return paths;
+}
+
+// Detect aliases on case-insensitive and Unicode-normalizing volumes without
+// changing the bytes used for document IDs. Check before creating anything.
+async function checkTree(root: string, app: string, parent: string) {
+  checkSeparation(root, app);
+  const rootStat = await lstat(root, { bigint: true });
+  const dirs = ancestors(parent);
+  for (const dir of dirs) {
+    const info = await inspect(dir);
+    if (!info) break;
+    if (!info.isDirectory() || info.isSymbolicLink()) throw new Error("Unsafe index directory");
+    if (info.dev === rootStat.dev && info.ino === rootStat.ino) throw new Error("Index overlaps PDF root");
+    if (dir === app) {
+      for (const prefix of ancestors(root)) {
+        const other = await lstat(prefix, { bigint: true });
+        if (other.dev === info.dev && other.ino === info.ino) throw new Error("Index overlaps PDF root");
+      }
+    }
+  }
+  return dirs;
+}
+
+async function checkPosix(path: string, privateEntry: boolean, file: boolean) {
+  const info = await lstat(path);
+  const uid = process.geteuid?.();
+  if (uid === undefined || (info.uid !== uid && (privateEntry || info.uid !== 0))) {
+    throw new Error("Unsafe index owner");
+  }
+  if (file ? !info.isFile() || info.nlink !== 1 : !info.isDirectory()) throw new Error("Unsafe index entry");
+  // A sticky system temp directory protects existing, owned children.
+  const unsafeAncestor = (info.mode & 0o022) !== 0 && !(info.mode & 0o1000);
+  if (privateEntry ? (info.mode & 0o077) !== 0 : unsafeAncestor) {
+    throw new Error("Unsafe index permissions");
+  }
+  if (process.platform === "darwin") {
+    const { stdout } = await execute("/bin/ls", ["-lde", path], { timeout: 5000, env: { LC_ALL: "C" } });
+    // macOS ACLs can grant access beyond the POSIX bits. Refuse extra grants.
+    if (stdout.split("\n").slice(1).some(line => /\ballow\b/.test(line)
+      && (privateEntry || /write|add_file|add_subdirectory|delete|chown/.test(line)))) {
+      throw new Error("Unsafe index ACL");
+    }
+  }
+}
+
+// Fixed Windows PowerShell program. Paths are data, never script arguments.
+// Accept a narrow DACL instead of attempting to emulate Windows AccessCheck.
+const windowsPolicy = String.raw`
+$ErrorActionPreference = 'Stop'
+$sid = [Security.Principal.SecurityIdentifier]
+$me = [Security.Principal.WindowsIdentity]::GetCurrent().User
+$trusted = @($me.Value, 'S-1-5-18', 'S-1-5-32-544')
+$installer = 'S-1-5-80-956008885-3418522649-1831038044-1853292631-2271478464'
+function Assert-PrivateEntry($item, $privateEntry) {
+  if ($item.Attributes -band [IO.FileAttributes]::ReparsePoint) { throw 'redirect' }
+  $acl = $item.GetAccessControl()
+  $owner = $acl.GetOwner($sid).Value
+  if ($privateEntry -and $owner -ne $me.Value) { throw 'owner' }
+  if ($owner -notin $trusted -and $owner -ne $installer) { throw 'owner' }
+  $raw = [Security.AccessControl.RawSecurityDescriptor]::new($acl.GetSecurityDescriptorBinaryForm(),0)
+  if ($null -eq $raw.DiscretionaryAcl) { throw 'null acl' }
+  foreach ($ace in $raw.DiscretionaryAcl) {
+    if ($ace.AceType -eq 'AccessDenied') { continue }
+    if ($ace.AceType -ne 'AccessAllowed') { throw 'unknown ace' }
+    if ($ace.SecurityIdentifier.Value -in $trusted) { continue }
+    if ($privateEntry) { throw 'foreign access' }
+    if ([int]$ace.AceFlags -band [int][Security.AccessControl.AceFlags]::InheritOnly) { continue }
+    # DELETE, DELETE_CHILD, WRITE_DAC, WRITE_OWNER, GENERIC_WRITE/ALL.
+    if ($ace.AccessMask -band 0x500D0040) { throw 'unsafe ancestor' }
+  }
+}
+$privateEntry = $false
+foreach ($path in ($env:TRACEFOLIO_DIRS -split '\|')) {
+  if ($path -ceq $env:TRACEFOLIO_APP) { $privateEntry = $true }
+  $dir = [IO.DirectoryInfo]::new($path)
+  if (!$dir.Exists) {
+    if ($env:TRACEFOLIO_CREATE -ne 'yes') { throw 'missing' }
+    $acl = [Security.AccessControl.DirectorySecurity]::new()
+    $acl.SetAccessRuleProtection($true,$false)
+    $acl.SetOwner($me)
+    foreach ($id in $trusted) {
+      $rule = [Security.AccessControl.FileSystemAccessRule]::new(
+        $sid::new($id),'FullControl','ContainerInherit,ObjectInherit','None','Allow')
+      $acl.AddAccessRule($rule)
+    }
+    $dir.Create($acl)
+    $dir.Refresh()
+  }
+  Assert-PrivateEntry $dir $privateEntry
+}
+if (!$privateEntry) { throw 'invalid private path' }
+foreach ($suffix in @('', '-journal', '-wal', '-shm')) {
+  $file = [IO.FileInfo]::new($env:TRACEFOLIO_DB + $suffix)
+  if ($file.Exists) { Assert-PrivateEntry $file $true }
+}
+'verified'
+`;
+
+async function checkWindows(dirs: string[], app: string, path: string, create: boolean) {
+  const system = process.env.SystemRoot;
+  if (!system || !/^[a-z]:\\/i.test(system) || normalize(system) !== system) {
+    throw new Error("Windows ACL tool unavailable");
+  }
+  const tool = join(system, "System32", "WindowsPowerShell", "v1.0", "powershell.exe");
+  try {
+    const { stdout } = await execute(tool, ["-NoLogo", "-NoProfile", "-NonInteractive", "-Command", windowsPolicy], {
+      windowsHide: true, timeout: 15000, maxBuffer: 16384,
+      env: { ...process.env, TRACEFOLIO_DIRS: dirs.join("|"), TRACEFOLIO_APP: app,
+        TRACEFOLIO_DB: path, TRACEFOLIO_CREATE: create ? "yes" : "no" },
+    });
+    if (stdout.trim() === "verified") return;
+  } catch {
+    // Do not expose script diagnostics containing local paths.
+  }
+  throw new Error("Windows index ACL or reparse verification failed");
+}
+
+export async function prepareStore(path: string, root: string, applicationDirectory?: string) {
+  if (!isAbsolute(path) || basename(path) !== "index.sqlite" || normalize(path) !== path
+    || (process.platform === "win32" && (!/^[a-z]:\\/i.test(path)
+      || /[:|<>?*"\p{Cc}]|[. ]\\/u.test(path.slice(2))))) {
+    throw new Error("Expected an absolute index.sqlite path");
+  }
+  const parent = dirname(path);
+  const app = applicationDirectory ?? parent;
+  const dirs = await checkTree(root, app, parent);
+  const start = dirs.indexOf(app);
+  if (start < 0) throw new Error("Invalid index directory");
+  if (process.platform === "win32") {
+    await checkWindows(dirs, app, path, applicationDirectory !== undefined);
+  } else {
+    for (const [i, dir] of dirs.entries()) {
+      if (applicationDirectory && !(await inspect(dir))) {
+        try {
+          await mkdir(dir, { mode: 0o700 });
+        } catch (error) {
+          if (!(error instanceof Error && "code" in error && error.code === "EEXIST")) throw error;
+        }
+      }
+      await checkPosix(dir, i >= start, false);
+    }
+  }
+  const canonical = await checkedRoot(parent);
+  checkSeparation(root, canonical);
+  if (await checkedRoot(root) !== root) throw new Error("Index root changed");
+  for (const suffix of suffixes) {
+    const file = path + suffix;
+    const info = await inspect(file);
+    if (!info) continue;
+    if (!info.isFile() || info.nlink !== 1n) throw new Error("Unsafe index file");
+    if (process.platform !== "win32") await checkPosix(file, true, true);
+  }
+  // SQLite's default creation mode depends on umask. Reserve a private file.
+  if (!(await inspect(path))) {
+    const handle = await open(path, "wx", 0o600);
+    await handle.close();
+    if (process.platform === "win32") await checkWindows(dirs, app, path, false);
+    else await checkPosix(path, true, true);
+  }
+}

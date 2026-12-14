@@ -1,8 +1,8 @@
-import { lstat } from "node:fs/promises";
-import { basename, dirname, isAbsolute, join, relative, sep } from "node:path";
 import { DatabaseSync, type SQLOutputValue } from "node:sqlite";
 import { checkedRoot, type PdfCandidate } from "../files/discovery.js";
 import type { PdfExtractionResult } from "../pdf/extract-text.js";
+import { indexLocation } from "./location.js";
+import { prepareStore } from "./security.js";
 
 const APPLICATION_ID = 0x5452464c;
 const SCHEMA_VERSION = 1;
@@ -248,28 +248,20 @@ function storage(db: DatabaseSync, root: string) {
 
 export type IndexStorage = ReturnType<typeof storage>;
 
-// The internal caller supplies an existing, app-owned private store directory.
+// Internal explicit path for callers with an existing private directory.
 export async function openIndex(databasePath: string, allowedRoot: string): Promise<IndexStorage> {
-  if (!isAbsolute(databasePath) || basename(databasePath) !== "index.sqlite") {
-    throw new Error("Expected an absolute index.sqlite path");
-  }
   const root = await checkedRoot(allowedRoot);
-  const parent = await checkedRoot(dirname(databasePath));
-  const fromRoot = relative(root, parent);
-  if (!isAbsolute(fromRoot) && fromRoot !== ".." && !fromRoot.startsWith(`..${sep}`)) {
-    throw new Error("Index storage must be outside the PDF root");
-  }
-  if (process.platform !== "win32" && ((await lstat(parent)).mode & 0o077) !== 0) {
-    throw new Error("Index directory must be private");
-  }
-  const path = join(parent, "index.sqlite");
-  for (const suffix of ["", "-journal", "-wal", "-shm"]) {
-    const entry = `${path}${suffix}`;
-    const info = await lstat(entry).catch((error: NodeJS.ErrnoException) => {
-      if (error.code !== "ENOENT") throw error;
-    });
-    if (info && (!info.isFile() || info.nlink !== 1)) throw new Error("Unsafe index file");
-  }
+  await prepareStore(databasePath, root);
+  return openWriter(databasePath, root);
+}
+
+export async function openRootIndex(allowedRoot: string): Promise<IndexStorage> {
+  const { root, app, path } = await indexLocation(allowedRoot);
+  await prepareStore(path, root, app);
+  return openWriter(path, root);
+}
+
+function openWriter(path: string, root: string): IndexStorage {
   const db = new DatabaseSync(path, { allowExtension: false });
   try {
     db.exec("PRAGMA foreign_keys=ON; PRAGMA busy_timeout=100; PRAGMA synchronous=FULL");
