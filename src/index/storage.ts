@@ -1,8 +1,10 @@
+import { execFile } from "node:child_process";
 import { DatabaseSync, type SQLOutputValue } from "node:sqlite";
+import { promisify } from "node:util";
 import { checkedRoot, type PdfCandidate } from "../files/discovery.js";
 import type { PdfExtractionResult } from "../pdf/extract-text.js";
 import { indexLocation } from "./location.js";
-import { prepareStore } from "./security.js";
+import { checkExistingStore, prepareStore } from "./security.js";
 
 const APPLICATION_ID = 0x5452464c;
 const SCHEMA_VERSION = 1;
@@ -21,6 +23,26 @@ type Coverage = Record<DocumentState["status"], number>;
 
 function scalar(db: DatabaseSync, sql: string): SQLOutputValue | undefined {
   return Object.values(db.prepare(sql).get() ?? {})[0];
+}
+
+function corruptIndex() {
+  return Object.assign(new Error("Damaged or incomplete index. Rebuild separately."), { code: "INDEX_CORRUPT" });
+}
+
+function validateVersion(applicationId: SQLOutputValue | undefined, schemaVersion: SQLOutputValue | undefined) {
+  if (applicationId !== APPLICATION_ID || schemaVersion !== SCHEMA_VERSION) {
+    throw Object.assign(new Error("Unsupported index database. Use a compatible index or rebuild separately."),
+      { code: "INDEX_INCOMPATIBLE" });
+  }
+}
+
+function validateIdentity(db: DatabaseSync, root: string) {
+  const meta = db.prepare("SELECT root, projection FROM index_meta WHERE id=1").get();
+  if (!meta) throw corruptIndex();
+  if (meta.root !== root) throw Object.assign(new Error("Index root mismatch"), { code: "INDEX_ROOT_MISMATCH" });
+  if (meta.projection !== PROJECTION_VERSION) {
+    throw Object.assign(new Error("Index projection requires a rebuild"), { code: "INDEX_INCOMPATIBLE" });
+  }
 }
 
 function initialize(db: DatabaseSync, root: string): void {
@@ -66,12 +88,8 @@ function initialize(db: DatabaseSync, root: string): void {
       `);
       db.prepare("INSERT INTO index_meta VALUES (1, ?, ?, 0, NULL)").run(root, PROJECTION_VERSION);
     } else {
-      if (applicationId !== APPLICATION_ID || schemaVersion !== SCHEMA_VERSION) {
-        throw new Error("Unsupported index database. Use a compatible index or rebuild separately.");
-      }
-      const meta = db.prepare("SELECT root, projection FROM index_meta WHERE id=1").get();
-      if (meta?.root !== root) throw new Error("Index root mismatch");
-      if (meta.projection !== PROJECTION_VERSION) throw new Error("Index projection requires a rebuild");
+      validateVersion(applicationId, schemaVersion);
+      validateIdentity(db, root);
     }
     db.exec("COMMIT");
   } catch (error) {
@@ -94,18 +112,19 @@ function documentState(row: SqliteRow): DocumentState {
   return { documentId: document_id, relativePath: relative_path, document, digest, status, reason, pageCount: page_count };
 }
 
-function storage(db: DatabaseSync, root: string) {
-  const published = () => {
-    const meta = db.prepare("SELECT generation, completed_at FROM index_meta WHERE id=1").get();
-    const generation = meta?.generation;
-    const completedAt = meta?.completed_at;
-    if (typeof generation !== "number" || !Number.isSafeInteger(generation) || generation < 0
-      || (generation === 0 ? completedAt !== null : typeof completedAt !== "string")) {
-      throw new Error("Invalid index publication metadata");
-    }
-    return { generation, completedAt: typeof completedAt === "string" ? completedAt : null };
-  };
+function publication(db: DatabaseSync) {
+  const meta = db.prepare("SELECT generation, completed_at FROM index_meta WHERE id=1").get();
+  const generation = meta?.generation;
+  const completedAt = meta?.completed_at;
+  if (typeof generation !== "number" || !Number.isSafeInteger(generation) || generation < 0
+    || (generation === 0 ? completedAt !== null : typeof completedAt !== "string")) {
+    throw Object.assign(new Error("Invalid index publication metadata"), { code: "INDEX_CORRUPT" });
+  }
+  return { generation, completedAt: typeof completedAt === "string" ? completedAt : null };
+}
 
+function storage(db: DatabaseSync, root: string) {
+  const published = () => publication(db);
   return {
     root,
     searchMetadata(documentId?: string) {
@@ -247,6 +266,80 @@ function storage(db: DatabaseSync, root: string) {
 }
 
 export type IndexStorage = ReturnType<typeof storage>;
+export type IndexReader = Pick<IndexStorage, "root" | "searchMetadata" | "verifyGeneration" | "candidateBatch" | "close">;
+
+function unavailableIndex() {
+  return Object.assign(new Error("Index unavailable. Retry after the writer finishes or recovers the index."),
+    { code: "INDEX_UNAVAILABLE" });
+}
+
+// Even a read-only SQLite open can create WAL sidecars. Read only the file
+// signature and format bytes first. Closing a raw descriptor in this process
+// could release another SQLite connection's POSIX locks on the same file.
+async function checkRollbackHeader(path: string) {
+  const probe = `
+    const fs = require("node:fs");
+    const fd = fs.openSync(process.argv[1], fs.constants.O_RDONLY |
+      (fs.constants.O_NOFOLLOW ?? 0) | (fs.constants.O_NONBLOCK ?? 0));
+    try {
+      const stat = fs.fstatSync(fd);
+      if (!stat.isFile() || stat.nlink !== 1) process.exitCode = 1;
+      else {
+        const header = Buffer.alloc(20);
+        const n = fs.readSync(fd, header, 0, header.length, 0);
+        process.stdout.write(header.subarray(0, n));
+      }
+    } finally { fs.closeSync(fd); }
+  `;
+  let header: Buffer;
+  try {
+    const result = await promisify(execFile)(process.execPath, ["--input-type=commonjs", "-e", probe, path],
+      { encoding: "buffer", timeout: 10000, maxBuffer: 4096, windowsHide: true });
+    header = result.stdout;
+  } catch {
+    throw unavailableIndex();
+  }
+  if (header.length !== 20 || !header.subarray(0, 16).equals(Buffer.from("SQLite format 3\0"))) throw corruptIndex();
+  if (header[18] !== 1 || header[19] !== 1) throw unavailableIndex();
+}
+
+export async function openRootIndexReadOnly(allowedRoot: string): Promise<IndexReader> {
+  const { root, app, path } = await indexLocation(allowedRoot);
+  await checkExistingStore(path, root, app);
+  await checkRollbackHeader(path);
+  let db: DatabaseSync | undefined;
+  try {
+    db = new DatabaseSync(path, { readOnly: true, allowExtension: false });
+    db.exec("PRAGMA query_only=ON; PRAGMA trusted_schema=OFF; PRAGMA busy_timeout=100; BEGIN");
+    if (scalar(db, "PRAGMA journal_mode") !== "delete") throw unavailableIndex();
+    validateVersion(scalar(db, "PRAGMA application_id"), scalar(db, "PRAGMA user_version"));
+    const tables = db.prepare(`
+      SELECT name, type FROM pragma_table_list
+      WHERE schema='main' AND name IN ('index_meta','documents','pages','page_fts')
+    `).all();
+    for (const name of ["index_meta", "documents", "pages", "page_fts"]) {
+      if (!tables.some(row => row.name === name && row.type === (name === "page_fts" ? "virtual" : "table"))) {
+        throw corruptIndex();
+      }
+    }
+    validateIdentity(db, root);
+    if (publication(db).generation === 0) {
+      throw Object.assign(new Error("Index has not been published. Refresh it first."), { code: "INDEX_UNPUBLISHED" });
+    }
+    db.exec("COMMIT");
+    const { searchMetadata, candidateBatch, verifyGeneration, close } = storage(db, root);
+    return { root, searchMetadata, candidateBatch, verifyGeneration, close };
+  } catch (error) {
+    db?.close();
+    if (error instanceof Error && "code" in error && error.code === "ERR_SQLITE_ERROR"
+      && "errcode" in error && typeof error.errcode === "number") {
+      const primary = error.errcode & 0xff;
+      if ([11, 26].includes(primary)) throw corruptIndex(); // CORRUPT, NOTADB
+      if ([5, 6, 8, 14].includes(primary)) throw unavailableIndex(); // BUSY, LOCKED, READONLY, CANTOPEN
+    }
+    throw error;
+  }
+}
 
 // Internal explicit path for callers with an existing private directory.
 export async function openIndex(databasePath: string, allowedRoot: string): Promise<IndexStorage> {

@@ -6,7 +6,7 @@
 
 One npm package with a compiled JavaScript executable. Proposed commands are `index --root <absolute-directory>`, `search --root <absolute-directory> --query <terms>` and `serve --root <absolute-directory>`. Search accepts optional document name, ID and limit flags. The owner supplies the root in process arguments. No current-directory fallback, environment override or root selection by a tool.
 
-The planned `index` command builds or refreshes a snapshot. The planned `search` command and stdio server share read-only retrieval. Missing indexes should produce setup guidance. CLI integration and read-only SQLite opening are pending.
+The planned `index` command builds or refreshes a snapshot. The planned `search` command and stdio server will share the internal read-only retrieval path. CLI integration is pending.
 
 ### Step 3.1a · internal writer
 
@@ -19,6 +19,22 @@ The planned `index` command builds or refreshes a snapshot. The planned `search`
 | Linux | `$XDG_DATA_HOME/tracefolio` or `~/.local/share/tracefolio` for unset, empty or relative XDG values |
 
 [`openRootIndex`](../src/index/storage.ts) prepares the private tree and opens the writer. The internal explicit-path opener uses the same checks for an existing private directory. Both retain the stored root comparison. A path key locates a store, the guarded reader verifies each source digest, and document IDs still bind the root and relative path. Moving a root selects a new store. Two processes must share the same user data base and canonical root to reuse an index. [Access policy](SECURITY.md#private-index-storage)
+
+### Step 3.1b · internal reader
+
+[`openRootIndexReadOnly`](../src/index/storage.ts) resolves the same authorized root and checks the existing private store without creating it. It accepts rollback-format databases without sidecars. [SQLite WAL mode](https://sqlite.org/wal.html#read_only_databases) can require writable shared state even on a read-only connection. The reader checks the [header format bytes](https://sqlite.org/fileformat.html#file_format_version_numbers) before SQLite access. A short-lived Node process reads 20 bytes so closing a raw descriptor cannot release [POSIX locks](https://sqlite.org/howtocorrupt.html#posix_advisory_locks) held by the caller. This adds a process launch per open.
+
+The connection uses [DatabaseSync readOnly](https://nodejs.org/download/release/v22.22.1/docs/api/sqlite.html), disabled extension loading, query-only mode and a bounded busy wait. A read transaction validates identity, table kinds and publication metadata. The returned reader exposes metadata, candidate batches, generation checks and close. It has no publish or initialization operation. Search still verifies PDF hashes outside SQLite transactions.
+
+| Open outcome | Meaning |
+|---|---|
+| `INDEX_MISSING` | The index tree or database is absent. Index the folder first. |
+| `INDEX_UNPUBLISHED` | The writer initialized a database but has not published a generation. |
+| `INDEX_CORRUPT` | Detected invalid header, missing structures, invalid publication metadata or SQLite corruption. This check does not scan every page. |
+| `INDEX_INCOMPATIBLE` / `INDEX_ROOT_MISMATCH` | Refuse a different application, schema, projection or root. |
+| `INDEX_UNAVAILABLE` | Retry after contention, sidecar removal by SQLite, writer recovery or a failed header probe. WAL requires separate maintenance. |
+
+Permission and link failures remain security errors. The reader never falls back to a writer.
 
 ```mermaid
 flowchart LR

@@ -1,5 +1,5 @@
 import { readPdfCandidate, readSource, rootIdentity, verifyRoot } from "../files/read-pdf.js";
-import type { IndexStorage } from "../index/storage.js";
+import type { IndexReader } from "../index/storage.js";
 import { mapSearchRange, normalizeText } from "../pdf/normalize-text.js";
 import { exactMatch, type TextRange } from "./exact-match.js";
 
@@ -64,7 +64,7 @@ function excerptRange(text: string, match: TextRange): TextRange | undefined {
 }
 
 export async function searchIndex(
-  index: IndexStorage,
+  index: IndexReader,
   input: SearchRequest,
   read: typeof readPdfCandidate = readPdfCandidate,
 ) {

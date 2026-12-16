@@ -53,10 +53,10 @@ test("a second process in a different cwd finds the published PDF without reinde
   await mkdir(data);
   const base = new URL("../dist/", import.meta.url).href;
   const child = `
-    const { openRootIndex } = await import(process.env.BASE + 'index/storage.js');
+    const { openRootIndex, openRootIndexReadOnly } = await import(process.env.BASE + 'index/storage.js');
     const { indexLocation } = await import(process.env.BASE + 'index/location.js');
     const { path } = await indexLocation(process.env.ROOT);
-    const index = await openRootIndex(process.env.ROOT);
+    const index = await (process.env.WRITE === 'yes' ? openRootIndex : openRootIndexReadOnly)(process.env.ROOT);
     try {
       if (process.env.WRITE === 'yes') {
         const { refreshIndex } = await import(process.env.BASE + 'index/refresh.js');
@@ -65,7 +65,7 @@ test("a second process in a different cwd finds the published PDF without reinde
       }
       const { searchIndex } = await import(process.env.BASE + 'search/search.js');
       const { hits } = await searchIndex(index, { query: 'v2.4' });
-      console.log(JSON.stringify([path, index.snapshot().generation, hits.map(h => [h.document,h.page])]));
+      console.log(JSON.stringify([path, index.searchMetadata().generation, hits.map(h => [h.document,h.page])]));
     } finally { index.close(); }
   `;
   function run(cwd, write, target) {

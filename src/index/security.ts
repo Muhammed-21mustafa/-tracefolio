@@ -25,13 +25,16 @@ function ancestors(path: string) {
 
 // Detect aliases on case-insensitive and Unicode-normalizing volumes without
 // changing the bytes used for document IDs. Check before creating anything.
-async function checkTree(root: string, app: string, parent: string) {
+async function checkTree(root: string, app: string, parent: string, existing: boolean) {
   checkSeparation(root, app);
   const rootStat = await lstat(root, { bigint: true });
   const dirs = ancestors(parent);
   for (const dir of dirs) {
     const info = await inspect(dir);
-    if (!info) break;
+    if (!info) {
+      if (existing) throw missingIndex();
+      break;
+    }
     if (!info.isDirectory() || info.isSymbolicLink()) throw new Error("Unsafe index directory");
     if (info.dev === rootStat.dev && info.ino === rootStat.ino) throw new Error("Index overlaps PDF root");
     if (dir === app) {
@@ -180,7 +183,11 @@ async function checkWindows(dirs: string[], app: string, path: string, create: "
   throw securityError("INDEX_SECURITY_TOOL_OUTPUT");
 }
 
-export async function prepareStore(path: string, root: string, applicationDirectory?: string) {
+function missingIndex() {
+  return Object.assign(new Error("No index found. Index the PDF folder first."), { code: "INDEX_MISSING" });
+}
+
+async function checkStore(path: string, root: string, applicationDirectory: string | undefined, mode: "read" | "write") {
   if (!isAbsolute(path) || basename(path) !== "index.sqlite" || normalize(path) !== path
     || (process.platform === "win32" && (!/^[a-z]:\\/i.test(path)
       || /[:|<>?*"\p{Cc}]|[. ]\\/u.test(path.slice(2))))) {
@@ -188,14 +195,15 @@ export async function prepareStore(path: string, root: string, applicationDirect
   }
   const parent = dirname(path);
   const app = applicationDirectory ?? parent;
-  const dirs = await checkTree(root, app, parent);
+  const dirs = await checkTree(root, app, parent, mode === "read");
   const start = dirs.indexOf(app);
   if (start < 0) throw new Error("Invalid index directory");
+  const createDirectories = mode === "write" && applicationDirectory !== undefined;
   if (process.platform === "win32") {
-    await checkWindows(dirs, app, path, applicationDirectory ? "directories" : "none");
+    await checkWindows(dirs, app, path, createDirectories ? "directories" : "none");
   } else {
     for (const [i, dir] of dirs.entries()) {
-      if (applicationDirectory && !(await inspect(dir))) {
+      if (createDirectories && !(await inspect(dir))) {
         try {
           await mkdir(dir, { mode: 0o700 });
         } catch (error) {
@@ -208,17 +216,35 @@ export async function prepareStore(path: string, root: string, applicationDirect
   const canonical = await checkedRoot(parent);
   checkSeparation(root, canonical);
   if (await checkedRoot(root) !== root) throw new Error("Index root changed");
+  let databaseExists = false;
+  let sidecarExists = false;
   for (const suffix of suffixes) {
     const file = path + suffix;
     const info = await inspect(file);
     if (!info) continue;
     if (!info.isFile() || info.nlink !== 1n) throw new Error("Unsafe index file");
     if (process.platform !== "win32") await checkPosix(file, true, true);
+    if (suffix === "") databaseExists = true;
+    else sidecarExists = true;
   }
+  if (mode === "read") {
+    if (sidecarExists) throw Object.assign(new Error("Index has SQLite sidecars. Retry after writer maintenance."),
+      { code: "INDEX_UNAVAILABLE" });
+    if (!databaseExists) throw missingIndex();
+  }
+}
+
+export async function checkExistingStore(path: string, root: string, app: string) {
+  await checkStore(path, root, app, "read");
+}
+
+export async function prepareStore(path: string, root: string, applicationDirectory?: string) {
+  await checkStore(path, root, applicationDirectory, "write");
   // SQLite's default creation mode depends on umask. Reserve a private file.
   if (!(await inspect(path))) {
     if (process.platform === "win32") {
-      await checkWindows(dirs, app, path, "database");
+      const parent = dirname(path);
+      await checkWindows(ancestors(parent), applicationDirectory ?? parent, path, "database");
       const info = await lstat(path);
       if (!info.isFile() || info.nlink !== 1) throw new Error("Unsafe index file");
     } else {
