@@ -20,7 +20,7 @@ test("default and explicit help describe supported flags", () => {
     const result = run(...args);
     assert.equal(result.status, 0);
     assert.equal(result.stderr, "");
-    assert.match(result.stdout, /Usage: localdoc .*--help.*--version/);
+    assert.match(result.stdout, /Usage: tracefolio .*--help.*--version/);
   }
 });
 

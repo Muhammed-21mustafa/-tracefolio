@@ -135,6 +135,8 @@ export async function extractPdfText(bytes: Uint8Array, overrides: Partial<PdfLi
     task = getDocument({
       data: bytes,
       stopAtErrors: true,
+      // PDF.js warnings can contain untrusted document strings. Report structured outcomes only.
+      verbosity: 0,
       useSystemFonts: false,
       useWorkerFetch: false,
       cMapUrl: `${join(assets, "cmaps")}/`,

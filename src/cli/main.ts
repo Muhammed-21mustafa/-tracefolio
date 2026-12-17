@@ -1,27 +1,40 @@
 #!/usr/bin/env node
 import { readFileSync } from "node:fs";
+import { parseArgs } from "./args.js";
+import { reportError } from "./output.js";
 
-const help = `LocalDoc MCP (CLI foundation)
+const help = `Tracefolio — local PDF search
 
-Usage: localdoc [--help | --version]
+Usage: tracefolio [--help | --version]
+  tracefolio index <folder>           Create or refresh the index
+  tracefolio search <folder> <query>  Search the last index without modifying it
 
-  --help      Show this help
-  --version   Show the installed package version
+Quote paths and phrases containing spaces. Search is case-sensitive.
+Run index again after files change. Search returns up to five verified pages.
 
-Document indexing, search and MCP integration are planned.`;
+  tracefolio index "./Technical Documents"
+  tracefolio search "./Technical Documents" "HTTP 404"
 
-function run(args: string[]): number {
-  if (args.length === 0 || (args.length === 1 && args[0] === "--help")) {
-    console.log(help);
-    return 0;
+Exit codes: 0 complete, 1 error, 2 invalid arguments, 3 incomplete.`;
+
+async function run(args: string[]): Promise<number> {
+  const command = parseArgs(args);
+  if (!command) {
+    console.error("Invalid arguments. Use a local folder and a complete search phrase. Run tracefolio --help.");
+    return 2;
   }
-  if (args.length === 1 && args[0] === "--version") {
-    const manifest = new URL("../../package.json", import.meta.url);
-    console.log(JSON.parse(readFileSync(manifest, "utf8")).version);
-    return 0;
+  switch (command.kind) {
+    case "help":
+      console.log(help);
+      return 0;
+    case "version":
+      console.log(JSON.parse(readFileSync(new URL("../../package.json", import.meta.url), "utf8")).version);
+      return 0;
+    case "index":
+      return (await import("./index-command.js")).indexCommand(command.root);
+    case "search":
+      return (await import("./search-command.js")).searchCommand(command.root, command.query);
   }
-  console.error("Invalid arguments. Run localdoc --help for usage.");
-  return 2;
 }
 
-process.exitCode = run(process.argv.slice(2));
+process.exitCode = await run(process.argv.slice(2)).catch(reportError);

@@ -2,29 +2,35 @@
   "name": "localdoc-mcp",
   "version": "0.1.0-dev.0",
   "private": true,
-  "description": "LocalDoc MCP command-line foundation",
+  "description": "Tracefolio local PDF indexing and verified search",
   "type": "module",
   "engines": {
     "node": "^22.22.1 || ^24.15.0"
   },
   "bin": {
-    "localdoc": "dist/cli/main.js"
+    "tracefolio": "dist/cli/main.js"
   },
   "files": [
-    "dist/cli/main.js"
+    "dist/cli/*.js",
+    "dist/files/*.js",
+    "dist/index/*.js",
+    "dist/pdf/*.js",
+    "dist/search/*.js"
   ],
   "scripts": {
     "build": "tsc",
     "prepack": "npm run build",
     "typecheck": "tsc --noEmit",
     "lint": "biome lint src test",
-    "test": "npm run build && node --test test/cli.test.mjs test/discovery.test.mjs test/pdf.test.mjs test/index-refresh.test.mjs test/index-search.test.mjs test/index-location.test.mjs test/index-security.test.mjs test/index-readonly.test.mjs",
+    "test": "npm run build && node --test test/cli.test.mjs test/discovery.test.mjs test/pdf.test.mjs test/index-refresh.test.mjs test/index-search.test.mjs test/index-location.test.mjs test/index-security.test.mjs test/index-readonly.test.mjs test/cli-integration.test.mjs",
     "test:package": "node test/package.mjs"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.10",
     "@types/node": "22.20.7",
-    "pdfjs-dist": "6.5.438",
     "typescript": "7.0.2"
+  },
+  "dependencies": {
+    "pdfjs-dist": "6.5.438"
   }
 }
