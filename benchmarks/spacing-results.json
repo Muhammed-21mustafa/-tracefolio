@@ -1,0 +1,580 @@
+{
+  "node": "v22.22.1",
+  "checks": [
+    {
+      "id": "polish",
+      "number": 81,
+      "aligned": true,
+      "removed": 118,
+      "extra": 111,
+      "rows": [
+        {
+          "start": 536,
+          "end": 548,
+          "raw": "polski . txt",
+          "wanted": "polski.txt",
+          "actual": "polski.txt"
+        },
+        {
+          "start": 792,
+          "end": 807,
+          "raw": "print ( fhand )",
+          "wanted": "print(fhand)",
+          "actual": "print (fhand)"
+        },
+        {
+          "start": 1214,
+          "end": 1229,
+          "raw": "fhand . read ()",
+          "wanted": "fhand.read()",
+          "actual": "fhand.read()"
+        },
+        {
+          "start": 1053,
+          "end": 1059,
+          "raw": "UTF -8",
+          "wanted": "UTF-8",
+          "actual": "UTF -8"
+        },
+        {
+          "start": 5,
+          "end": 21,
+          "raw": "Kodowanie plików",
+          "wanted": "Kodowanie plików",
+          "actual": "Kodowanie plików"
+        },
+        {
+          "start": 342,
+          "end": 355,
+          "raw": "Dla przykładu",
+          "wanted": "Dla przykładu",
+          "actual": "Dla przykładu"
+        },
+        {
+          "start": 519,
+          "end": 531,
+          "raw": "fhand = open",
+          "wanted": "fhand = open",
+          "actual": "fhand = open"
+        },
+        {
+          "start": 890,
+          "end": 914,
+          "raw": "Z kolei w systemie Linux",
+          "wanted": "Z kolei w systemie Linux",
+          "actual": "Z kolei w systemie Linux"
+        }
+      ]
+    },
+    {
+      "id": "polish",
+      "number": 82,
+      "aligned": true,
+      "removed": 87,
+      "extra": 58,
+      "rows": [
+        {
+          "start": 179,
+          "end": 212,
+          "raw": "fhand_pl1 . write ( \" ż ó ł ć \" )",
+          "wanted": "fhand_pl1.write(\"żółć\")",
+          "actual": "fhand_pl1.write(\"żółć\")"
+        },
+        {
+          "start": 716,
+          "end": 749,
+          "raw": "fhand_pl2 . write ( \" ż ó ł ć \" )",
+          "wanted": "fhand_pl2.write(\"żółć\")",
+          "actual": "fhand_pl2.write(\"żółć\")"
+        },
+        {
+          "start": 46,
+          "end": 58,
+          "raw": "proba1 . txt",
+          "wanted": "proba1.txt",
+          "actual": "proba1.txt"
+        },
+        {
+          "start": 73,
+          "end": 92,
+          "raw": "print ( fhand_pl1 )",
+          "wanted": "print(fhand_pl1)",
+          "actual": "print (fhand_pl1)"
+        },
+        {
+          "start": 575,
+          "end": 595,
+          "raw": "fhand_pl1 . close ()",
+          "wanted": "fhand_pl1.close()",
+          "actual": "fhand_pl1.close()"
+        },
+        {
+          "start": 335,
+          "end": 346,
+          "raw": "cp1252 . py",
+          "wanted": "cp1252.py",
+          "actual": "cp1252.py"
+        },
+        {
+          "start": 25,
+          "end": 41,
+          "raw": "fhand_pl1 = open",
+          "wanted": "fhand_pl1 = open",
+          "actual": "fhand_pl1 = open"
+        },
+        {
+          "start": 225,
+          "end": 246,
+          "raw": "most recent call last",
+          "wanted": "most recent call last",
+          "actual": "most recent call last"
+        },
+        {
+          "start": 272,
+          "end": 278,
+          "raw": "line 1",
+          "wanted": "line 1",
+          "actual": "line 1"
+        },
+        {
+          "start": 596,
+          "end": 608,
+          "raw": "Na szczęście",
+          "wanted": "Na szczęście",
+          "actual": "Na szczęście"
+        },
+        {
+          "start": 777,
+          "end": 798,
+          "raw": "Problemy z kodowaniem",
+          "wanted": "Problemy z kodowaniem",
+          "actual": "Problemy z kodowaniem"
+        },
+        {
+          "start": 1526,
+          "end": 1529,
+          "raw": "1 2",
+          "wanted": "1 2",
+          "actual": "1 2"
+        },
+        {
+          "start": 1521,
+          "end": 1524,
+          "raw": "s =",
+          "wanted": "s =",
+          "actual": "s ="
+        }
+      ]
+    },
+    {
+      "id": "java",
+      "number": 35,
+      "aligned": true,
+      "removed": 0,
+      "extra": 0,
+      "rows": [
+        {
+          "start": 29,
+          "end": 49,
+          "raw": "List implementations",
+          "wanted": "List implementations",
+          "actual": "List implementations"
+        },
+        {
+          "start": 87,
+          "end": 102,
+          "raw": "ArrayStack O(1)",
+          "wanted": "ArrayStack O(1)",
+          "actual": "ArrayStack O(1)"
+        },
+        {
+          "start": 103,
+          "end": 115,
+          "raw": "O(1 + n − i)",
+          "wanted": "O(1 + n − i)",
+          "actual": "O(1 + n − i)"
+        },
+        {
+          "start": 433,
+          "end": 447,
+          "raw": "find(x) add(x)",
+          "wanted": "find(x) add(x)",
+          "actual": "find(x) add(x)"
+        }
+      ]
+    },
+    {
+      "id": "java",
+      "number": 44,
+      "aligned": true,
+      "removed": 0,
+      "extra": 0,
+      "rows": [
+        {
+          "start": 50,
+          "end": 57,
+          "raw": "b r e d",
+          "wanted": "b r e d",
+          "actual": "b r e d"
+        },
+        {
+          "start": 150,
+          "end": 157,
+          "raw": "0 1 2 3",
+          "wanted": "0 1 2 3",
+          "actual": "0 1 2 3"
+        },
+        {
+          "start": 221,
+          "end": 238,
+          "raw": "A sequence of add",
+          "wanted": "A sequence of add",
+          "actual": "A sequence of add"
+        },
+        {
+          "start": 288,
+          "end": 301,
+          "raw": "Arrows denote",
+          "wanted": "Arrows denote",
+          "actual": "Arrows denote"
+        }
+      ]
+    },
+    {
+      "id": "java",
+      "number": 45,
+      "aligned": true,
+      "removed": 0,
+      "extra": 0,
+      "rows": [
+        {
+          "start": 560,
+          "end": 571,
+          "raw": "void resize",
+          "wanted": "void resize",
+          "actual": "void resize"
+        },
+        {
+          "start": 135,
+          "end": 143,
+          "raw": "return x",
+          "wanted": "return x",
+          "actual": "return x"
+        },
+        {
+          "start": 84,
+          "end": 97,
+          "raw": "a[j] = a[j+1]",
+          "wanted": "a[j] = a[j+1]",
+          "actual": "a[j] = a[j+1]"
+        },
+        {
+          "start": 59,
+          "end": 68,
+          "raw": "int j = i",
+          "wanted": "int j = i",
+          "actual": "int j = i"
+        },
+        {
+          "start": 386,
+          "end": 397,
+          "raw": "a new array",
+          "wanted": "a new array",
+          "actual": "a new array"
+        }
+      ]
+    },
+    {
+      "id": "core",
+      "number": 12,
+      "aligned": true,
+      "removed": 0,
+      "extra": 0,
+      "rows": [
+        {
+          "start": 4,
+          "end": 18,
+          "raw": "Common options",
+          "wanted": "Common options",
+          "actual": "Common options"
+        },
+        {
+          "start": 378,
+          "end": 397,
+          "raw": "sort -r passwd -t :",
+          "wanted": "sort -r passwd -t :",
+          "actual": "sort -r passwd -t :"
+        },
+        {
+          "start": 1172,
+          "end": 1182,
+          "raw": "rmdir --i’",
+          "wanted": "rmdir --i’",
+          "actual": "rmdir --i’"
+        },
+        {
+          "start": 1282,
+          "end": 1302,
+          "raw": "--help and --version",
+          "wanted": "--help and --version",
+          "actual": "--help and --version"
+        },
+        {
+          "start": 750,
+          "end": 768,
+          "raw": "POSIXLY_CORRECT is",
+          "wanted": "POSIXLY_CORRECT is",
+          "actual": "POSIXLY_CORRECT is"
+        }
+      ]
+    },
+    {
+      "id": "core",
+      "number": 61,
+      "aligned": true,
+      "removed": 0,
+      "extra": 0,
+      "rows": [
+        {
+          "start": 52,
+          "end": 66,
+          "raw": "Print or check",
+          "wanted": "Print or check",
+          "actual": "Print or check"
+        },
+        {
+          "start": 202,
+          "end": 222,
+          "raw": "sha224sum, sha256sum",
+          "wanted": "sha224sum, sha256sum",
+          "actual": "sha224sum, sha256sum"
+        },
+        {
+          "start": 463,
+          "end": 477,
+          "raw": "standard input",
+          "wanted": "standard input",
+          "actual": "standard input"
+        },
+        {
+          "start": 572,
+          "end": 590,
+          "raw": "[option]... [file]",
+          "wanted": "[option]... [file]",
+          "actual": "[option]... [file]"
+        }
+      ]
+    },
+    {
+      "id": "control",
+      "number": 1,
+      "aligned": true,
+      "removed": 16,
+      "extra": 0,
+      "rows": [
+        {
+          "start": 0,
+          "end": 8,
+          "raw": "con nect",
+          "wanted": "connect",
+          "actual": "connect"
+        },
+        {
+          "start": 9,
+          "end": 12,
+          "raw": "a b",
+          "wanted": "ab",
+          "actual": "ab"
+        },
+        {
+          "start": 13,
+          "end": 18,
+          "raw": "2 . 4",
+          "wanted": "2.4",
+          "actual": "2.4"
+        },
+        {
+          "start": 19,
+          "end": 24,
+          "raw": "C + +",
+          "wanted": "C++",
+          "actual": "C + +"
+        },
+        {
+          "start": 25,
+          "end": 28,
+          "raw": "a b",
+          "wanted": "a b",
+          "actual": "ab"
+        },
+        {
+          "start": 29,
+          "end": 38,
+          "raw": "data base",
+          "wanted": "data base",
+          "actual": "database"
+        },
+        {
+          "start": 39,
+          "end": 44,
+          "raw": "x + y",
+          "wanted": "x + y",
+          "actual": "x+y"
+        },
+        {
+          "start": 45,
+          "end": 53,
+          "raw": "HTTP 404",
+          "wanted": "HTTP 404",
+          "actual": "HTTP 404"
+        },
+        {
+          "start": 54,
+          "end": 64,
+          "raw": "left right",
+          "wanted": "left right",
+          "actual": "left right"
+        },
+        {
+          "start": 65,
+          "end": 72,
+          "raw": "one two",
+          "wanted": "one two",
+          "actual": "one two"
+        },
+        {
+          "start": 73,
+          "end": 81,
+          "raw": "con nect",
+          "wanted": "connect",
+          "actual": "connect"
+        },
+        {
+          "start": 82,
+          "end": 85,
+          "raw": "a b",
+          "wanted": "ab",
+          "actual": "ab"
+        },
+        {
+          "start": 86,
+          "end": 91,
+          "raw": "2 . 4",
+          "wanted": "2.4",
+          "actual": "2.4"
+        },
+        {
+          "start": 92,
+          "end": 97,
+          "raw": "C + +",
+          "wanted": "C++",
+          "actual": "C + +"
+        },
+        {
+          "start": 98,
+          "end": 101,
+          "raw": "a b",
+          "wanted": "a b",
+          "actual": "ab"
+        },
+        {
+          "start": 102,
+          "end": 111,
+          "raw": "data base",
+          "wanted": "data base",
+          "actual": "database"
+        },
+        {
+          "start": 112,
+          "end": 117,
+          "raw": "x + y",
+          "wanted": "x + y",
+          "actual": "x+y"
+        },
+        {
+          "start": 118,
+          "end": 126,
+          "raw": "HTTP 404",
+          "wanted": "HTTP 404",
+          "actual": "HTTP 404"
+        },
+        {
+          "start": 127,
+          "end": 137,
+          "raw": "left right",
+          "wanted": "left right",
+          "actual": "left right"
+        },
+        {
+          "start": 138,
+          "end": 145,
+          "raw": "one two",
+          "wanted": "one two",
+          "actual": "one two"
+        }
+      ]
+    }
+  ],
+  "times": [
+    {
+      "base": {
+        "ms": 313.91549999999995,
+        "peakKiB": 105988
+      },
+      "candidate": {
+        "ms": 444.19849999999997,
+        "peakKiB": 130136
+      }
+    },
+    {
+      "candidate": {
+        "ms": 471.7365,
+        "peakKiB": 131712
+      },
+      "base": {
+        "ms": 312.43449999999996,
+        "peakKiB": 110328
+      }
+    },
+    {
+      "base": {
+        "ms": 322.02869999999996,
+        "peakKiB": 109236
+      },
+      "candidate": {
+        "ms": 430.0212,
+        "peakKiB": 130184
+      }
+    },
+    {
+      "candidate": {
+        "ms": 474.4861,
+        "peakKiB": 132200
+      },
+      "base": {
+        "ms": 298.7992,
+        "peakKiB": 109456
+      }
+    },
+    {
+      "base": {
+        "ms": 310.6818,
+        "peakKiB": 109652
+      },
+      "candidate": {
+        "ms": 444.68949999999995,
+        "peakKiB": 132804
+      }
+    },
+    {
+      "candidate": {
+        "ms": 445.11170000000004,
+        "peakKiB": 132468
+      },
+      "base": {
+        "ms": 311.7146,
+        "peakKiB": 109844
+      }
+    }
+  ]
+}

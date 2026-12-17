@@ -1,0 +1,362 @@
+{
+  "documents": [
+    {
+      "id": "java",
+      "empty": [
+        2,
+        8,
+        10,
+        74,
+        98,
+        118,
+        164,
+        236,
+        258,
+        276,
+        294,
+        320
+      ],
+      "independentTextEqual": 141,
+      "units": 909370,
+      "spans": 21872,
+      "statusUnits": 1516,
+      "diagramLabel": true,
+      "codeSpacingPreserved": true
+    },
+    {
+      "id": "data",
+      "empty": [],
+      "independentTextEqual": 29,
+      "units": 188812,
+      "spans": 2801,
+      "statusUnits": 140
+    },
+    {
+      "id": "cpp",
+      "empty": [
+        2,
+        8,
+        10,
+        14,
+        120,
+        166,
+        238,
+        260,
+        296,
+        322
+      ],
+      "independentTextEqual": 142,
+      "units": 909026,
+      "spans": 21924,
+      "statusUnits": 1494
+    },
+    {
+      "id": "core",
+      "empty": [],
+      "independentTextEqual": 248,
+      "units": 1634676,
+      "spans": 27814,
+      "statusUnits": 1304
+    },
+    {
+      "id": "polish",
+      "empty": [
+        196
+      ],
+      "independentTextEqual": 54,
+      "units": 950138,
+      "spans": 17301,
+      "statusUnits": 823,
+      "literalPreserved": false
+    },
+    {
+      "id": "exts",
+      "empty": [],
+      "independentTextEqual": 194,
+      "units": 1611026,
+      "spans": 24216,
+      "statusUnits": 984
+    },
+    {
+      "id": "next",
+      "empty": [],
+      "independentTextEqual": 29,
+      "units": 188888,
+      "spans": 2801,
+      "statusUnits": 140
+    }
+  ],
+  "checks": [
+    {
+      "id": "java",
+      "page": 35,
+      "query": "Summary of List and USet implementations",
+      "status": "incomplete",
+      "warnings": [
+        "search_budget"
+      ],
+      "returned": [
+        35
+      ],
+      "inDisplayIgnoringWhitespace": true,
+      "inDisplayLiteral": true,
+      "inSearchTextLiteral": true,
+      "match": {
+        "start": 615,
+        "end": 655
+      },
+      "context": {
+        "start": 335,
+        "end": 659
+      },
+      "independentExcerpt": false
+    },
+    {
+      "id": "java",
+      "page": 44,
+      "query": "A sequence of add",
+      "status": "incomplete",
+      "warnings": [
+        "search_budget"
+      ],
+      "returned": [
+        44,
+        51,
+        57,
+        62,
+        50,
+        54
+      ],
+      "inDisplayIgnoringWhitespace": true,
+      "inDisplayLiteral": true,
+      "inSearchTextLiteral": true,
+      "match": {
+        "start": 221,
+        "end": 238
+      },
+      "context": {
+        "start": 0,
+        "end": 401
+      },
+      "independentExcerpt": false
+    },
+    {
+      "id": "java",
+      "page": 45,
+      "query": "void resize",
+      "status": "incomplete",
+      "warnings": [
+        "search_budget"
+      ],
+      "returned": [
+        84,
+        52,
+        48,
+        45,
+        129
+      ],
+      "inDisplayIgnoringWhitespace": true,
+      "inDisplayLiteral": true,
+      "inSearchTextLiteral": true,
+      "match": {
+        "start": 560,
+        "end": 571
+      },
+      "context": {
+        "start": 266,
+        "end": 866
+      },
+      "independentExcerpt": true
+    },
+    {
+      "id": "data",
+      "page": 1,
+      "query": "4.6.2",
+      "status": "ok",
+      "warnings": [],
+      "returned": [
+        1,
+        2
+      ],
+      "inDisplayIgnoringWhitespace": true,
+      "inDisplayLiteral": true,
+      "inSearchTextLiteral": true,
+      "match": {
+        "start": 29,
+        "end": 34
+      },
+      "context": {
+        "start": 0,
+        "end": 59
+      },
+      "independentExcerpt": true
+    },
+    {
+      "id": "cpp",
+      "page": 1,
+      "query": "C++",
+      "status": "ok",
+      "warnings": [],
+      "returned": [
+        13,
+        36,
+        1,
+        137,
+        124,
+        44,
+        50,
+        3,
+        86,
+        199
+      ],
+      "inDisplayIgnoringWhitespace": true,
+      "inDisplayLiteral": true,
+      "inSearchTextLiteral": true,
+      "match": {
+        "start": 25,
+        "end": 28
+      },
+      "context": {
+        "start": 0,
+        "end": 53
+      },
+      "independentExcerpt": true
+    },
+    {
+      "id": "core",
+      "page": 61,
+      "query": "sha256sum",
+      "status": "incomplete",
+      "warnings": [
+        "search_budget"
+      ],
+      "returned": [
+        61,
+        323
+      ],
+      "inDisplayIgnoringWhitespace": true,
+      "inDisplayLiteral": true,
+      "inSearchTextLiteral": true,
+      "match": {
+        "start": 213,
+        "end": 222
+      },
+      "context": {
+        "start": 0,
+        "end": 600
+      },
+      "independentExcerpt": true
+    },
+    {
+      "id": "polish",
+      "page": 81,
+      "query": "żółć",
+      "status": "incomplete",
+      "warnings": [
+        "search_budget"
+      ],
+      "returned": [
+        81
+      ],
+      "inDisplayIgnoringWhitespace": true,
+      "inDisplayLiteral": true,
+      "inSearchTextLiteral": true,
+      "match": {
+        "start": 2601,
+        "end": 2605
+      },
+      "context": {
+        "start": 2303,
+        "end": 2822
+      },
+      "independentExcerpt": true
+    },
+    {
+      "id": "polish",
+      "page": 82,
+      "query": "żółć",
+      "status": "incomplete",
+      "warnings": [
+        "search_budget"
+      ],
+      "returned": [
+        81
+      ],
+      "inDisplayIgnoringWhitespace": true,
+      "inDisplayLiteral": false,
+      "inSearchTextLiteral": false
+    },
+    {
+      "id": "exts",
+      "page": 139,
+      "query": "R_registerRoutines",
+      "status": "ok",
+      "warnings": [],
+      "returned": [
+        140,
+        144,
+        139,
+        145,
+        239,
+        234,
+        143,
+        207,
+        141,
+        224
+      ],
+      "inDisplayIgnoringWhitespace": true,
+      "inDisplayLiteral": true,
+      "inSearchTextLiteral": true,
+      "match": {
+        "start": 1169,
+        "end": 1187
+      },
+      "context": {
+        "start": 878,
+        "end": 1478
+      },
+      "independentExcerpt": true
+    },
+    {
+      "id": "next",
+      "page": 1,
+      "query": "4.7.0",
+      "status": "ok",
+      "warnings": [],
+      "returned": [
+        1,
+        2
+      ],
+      "inDisplayIgnoringWhitespace": true,
+      "inDisplayLiteral": true,
+      "inSearchTextLiteral": true,
+      "match": {
+        "start": 29,
+        "end": 34
+      },
+      "context": {
+        "start": 0,
+        "end": 77
+      },
+      "independentExcerpt": true
+    }
+  ],
+  "accountedBytes": 57127646,
+  "atomic": {
+    "required": 1462720,
+    "aborted": {
+      "status": "incomplete",
+      "reason": "preparation_budget",
+      "published": false
+    },
+    "identicalFile": true,
+    "staleWarnings": [
+      "unverified_source"
+    ]
+  },
+  "imageOnly": {
+    "digest": "5542051d6f0694e06d424e72b410cce98d4230529f21ce342f655aeca55b7b78",
+    "page": 1,
+    "status": "no_extractable_text"
+  }
+}

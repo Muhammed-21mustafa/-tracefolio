@@ -1,0 +1,65 @@
+[
+  {
+    "id": "java",
+    "url": "https://opendatastructures.org/ods-java.pdf",
+    "file": "opendatastructures.org-ods-java",
+    "pages": 334,
+    "license": "CC BY",
+    "bytes": 1513611,
+    "sha256": "a2bfbe56f09897ded27c535cca87f92be45470df2983003b1040c09281beaa30"
+  },
+  {
+    "id": "data",
+    "url": "https://cran.r-project.org/doc/manuals/r-release/R-data.pdf",
+    "file": "cran.r-project.org-R-data",
+    "pages": 35,
+    "license": "R Core manual permission notice p.2",
+    "bytes": 296289,
+    "sha256": "13bf50e9d0a4fd021d04dadc09dffc2e69244b049307e2cda12cacae93d42d97"
+  },
+  {
+    "id": "cpp",
+    "url": "https://opendatastructures.org/ods-cpp.pdf",
+    "file": "cpp",
+    "pages": 336,
+    "license": "CC BY",
+    "bytes": 1519810,
+    "sha256": "3fbbe5febd0e84f79c509cca28a0be93deef0ab045999b5efc78af9e913088f4"
+  },
+  {
+    "id": "core",
+    "url": "https://www.gnu.org/software/coreutils/manual/coreutils.pdf",
+    "file": "core",
+    "pages": 326,
+    "license": "GFDL-1.3-or-later",
+    "bytes": 1196024,
+    "sha256": "5a11417f40dd8799f55e0efc83e9c7f212ea3d98b34a5a4957494cfb70726d85"
+  },
+  {
+    "id": "polish",
+    "url": "https://py4e.pl/translations/PL/py4e-pl-a4-latest.pdf",
+    "file": "polish",
+    "pages": 202,
+    "license": "CC BY-NC-SA 3.0",
+    "bytes": 3897343,
+    "sha256": "6b498d09ba83ad24d9e0388b637e1b28211518f5981697e3bc1a860599ce3d48"
+  },
+  {
+    "id": "exts",
+    "url": "https://cran.r-project.org/doc/manuals/r-release/R-exts.pdf",
+    "file": "cran.r-project.org-R-exts",
+    "pages": 246,
+    "license": "R Core manual permission notice p.2",
+    "bytes": 1085192,
+    "sha256": "f52437737648ad6d977cde24ab1cd020e81fe4e86d6d017b76beac40f56e11d9"
+  },
+  {
+    "id": "next",
+    "url": "https://cran.r-project.org/doc/manuals/r-devel/R-data.pdf",
+    "file": "devel",
+    "pages": 35,
+    "license": "R Core manual permission notice p.2",
+    "bytes": 296341,
+    "sha256": "8203ac5999ba43ea857a60ce0897a4e3061bb0b427e013338e5ed44ab4c9b0a7"
+  }
+]

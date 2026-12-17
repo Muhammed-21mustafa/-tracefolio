@@ -1,4 +1,22 @@
-# Status · 2026-12-16
+# Status · 2026-12-18
+
+## Step 3.2 · Standalone PDF CLI · pending merge review
+
+- `tracefolio index` and `tracefolio search` are implemented on `standalone-pdf-cli`. The CLI supplies the 64 MiB preparation budget and opens the published index read-only for search.
+- [First CI attempt](https://github.com/Muhammed-21mustafa/-tracefolio/actions/runs/50169020330/attempts/1) on `6f47230` passed 23/25 jobs. All 12 application jobs passed, including CLI integration and shared tarball installation on Windows, Ubuntu and macOS. Packaging passed 1/1. Isolated SQLite checks passed 10/12. GitHub cancelled both macOS Node 22 jobs before execution due to runner capacity.
+- [Second attempt](https://github.com/Muhammed-21mustafa/-tracefolio/actions/runs/50169020330/attempts/2) retried only those two SQLite jobs. Node 22.22.1 passed. GitHub cancelled [Node 22.x](https://github.com/Muhammed-21mustafa/-tracefolio/actions/runs/50169020330/job/154728406104) again before any steps ran because no hosted macOS ARM64 runner was available. Across both attempts, 24/25 targets passed. No test failed. The workflow concluded with `failure` and one target remains unverified.
+
+## Step 3.1c · closed by owner approval
+
+- [Decision D6](DECISIONS.md#d6--step-31c-closure--2026-12-18) retains the provisional 64 MiB preparation allowance per refresh and the 500-page limit per PDF. The caller must still pass the allowance. No runtime change. CLI indexing and search were still proposals at Step 3.1c closure.
+- [Root cause](STEP_03_01C_TEXT_EXTRACTION_INVESTIGATION.md) and [controlled experiment](STEP_03_01C_EXTRACTION_ACCURACY_EXPERIMENT.md) confirm a known limitation. A visible `żółć` in code may appear as `ż ó ł ć` in a single PDF.js item. No automatic joining or threshold changes. Preserve display text and source offsets.
+- Windows x64, Node 22.22.1 at closure: typecheck and build passed. Initial npm test had 89 passes, two EPERM failures creating links and one POSIX skip. With the [temporary fixture](TESTING.md), 91 passed, zero failed and one POSIX test skipped. The symlink and junction tests ran as the ordinary user.
+
+- **Step 3.1c — [real PDF validation](STEP_03_01C_REAL_PDF_VALIDATION.md) recorded.** Three Windows rounds on 369 and 1,479 pages passed all six 64 MiB preparation probes. At 1,479 pages the initial median refresh was 17.39 s, unchanged 69 ms and a 35-page version replacement 846 ms. Reader open took 1.74 s and warm hits 22.52 ms. Nine of ten target pages were retrieved. A Polish code token was split into spaced letters. Seven of nine complete excerpts matched independent extraction after NFC and whitespace removal. A one-byte-short refresh preserved the published database and suppressed stale evidence.
+
+- **Step 3.1c — synthetic measurements recorded.** [Windows benchmark](STEP_03_01C_PERFORMANCE.md) on `07e0b52`, Node 22.22.1 and SQLite 3.51.2, three rounds of four synthetic sets (20–1600 pages). At 1600 pages median refresh took 3473 ms initially, 120 ms unchanged and 367 ms with one changed PDF. Median initial Node peak was 249.73 MiB, SQLite 33.30 MiB. Reader open took 821 ms and a warm five-hit query 12.3 ms. The large set required 76.35 MiB of preparation and all three 64 MiB probes declined publication.
+
+### Step 3.1b · closure record
 
 - **Step 3.1b — closed by owner approval.** [Read-only opening](ARCHITECTURE.md#step-31b--internal-reader) retains private storage checks, validates existing rollback-format databases and exposes only retrieval methods. A second process searched physical pages 2 and 3 without publishing. [Regression tests](../test/index-readonly.test.mjs) cover engine-level write refusal, stale evidence, concurrent publication, invalid stores, sidecars and recovery by a separate writer after process termination. No CLI commands or Step 3.1c work.
 - **Local Windows x64, Node 22.22.1, SQLite 3.51.2.** Location and reader tests passed 10/10. Initial full run had two EPERM failures creating symlinks (89 passed, 1 POSIX skip). With the documented temporary links, 91/92 passed, 0 failed and 1 POSIX test skipped. Links and junctions were exercised under the ordinary user. Typecheck, build and diff checks passed. Biome failed to launch locally (spawnSync UNKNOWN). GitHub Actions ran Biome successfully on all 12 application targets.
@@ -26,7 +44,7 @@
 - **Phase 02.3** — Physical page evidence, NFC search text and UTF-16 source mapping implemented. Windows x64 with Node 22.22.1 passed typecheck, lint, build and all 18 test results with zero skips. [Correctness task](../tasks/PHASE_02_03_TEXT_CORRECTNESS.md)
 - **Phase 02.4** — Sequential streaming extraction, document and page limits, cooperative timeout and explicit outcomes implemented. Windows x64 with Node 22.22.1 passed typecheck, lint, build and all 24 test results with zero skips. [Resource limits task](../tasks/PHASE_02_04_RESOURCE_LIMITS.md)
 - **Phase 03.1 design** — Architectural direction accepted. [Index design proposal](PHASE_03_01_INDEX_DESIGN.md)
-- **Phase 03.2 feasibility spike** — Owner approved preparation outside a single atomic publication transaction (B), same-page literal search, and a 64 MiB measurement candidate for staging. Workload calibration remains open. [Windows report](PHASE_03_02_TECHNICAL_SPIKE_REPORT.md) · [Validation plan](PHASE_03_02_VALIDATION_PLAN.md)
+- **Phase 03.2 feasibility spike** — Owner approved preparation outside a single atomic publication transaction (B), same-page literal search, and a 64 MiB measurement candidate for staging. See decision D6 for the subsequent provisional policy. [Windows report](PHASE_03_02_TECHNICAL_SPIKE_REPORT.md) · [Validation plan](PHASE_03_02_VALIDATION_PLAN.md)
 - **Phase 03.2 source verification** — The isolated same-read and traceability tests passed. Later internal integration tests cover publication, source ranges and rejection of stale evidence.
 - **Production index and search** — Internal SQLite publication, guarded source verification and same-page literal search are implemented. Step 2.1 added a bounded literal scan when ranked candidates run out and explicit rejection of unsupported outer punctuation. The Windows targeted run passed 66 tests, including 9 search tests. [Search integration tests](../test/index-search.test.mjs)
 - **Step 2.1a** — Search and refresh share guarded read error handling. FTS5 and literal fallback share a 128-unique-page budget. The Windows targeted run passed 72 tests, including 15 search tests. [Search integration tests](../test/index-search.test.mjs)
