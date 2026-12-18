@@ -1,10 +1,12 @@
 # Status · 2026-12-18
 
-## Step 3.2 · Standalone PDF CLI · pending merge review
+## Step 3.2 · Standalone PDF CLI · complete on main
 
-- `tracefolio index` and `tracefolio search` are implemented on `standalone-pdf-cli`. The CLI supplies the 64 MiB preparation budget and opens the published index read-only for search.
+- `tracefolio index` and `tracefolio search` reached `main` by fast-forward through `6f47230` and `5a736cd`. The CLI supplies the 64 MiB preparation budget and opens the published index read-only for search.
 - [First CI attempt](https://github.com/Muhammed-21mustafa/-tracefolio/actions/runs/50169020330/attempts/1) on `6f47230` passed 23/25 jobs. All 12 application jobs passed, including CLI integration and shared tarball installation on Windows, Ubuntu and macOS. Packaging passed 1/1. Isolated SQLite checks passed 10/12. GitHub cancelled both macOS Node 22 jobs before execution due to runner capacity.
 - [Second attempt](https://github.com/Muhammed-21mustafa/-tracefolio/actions/runs/50169020330/attempts/2) retried only those two SQLite jobs. Node 22.22.1 passed. GitHub cancelled [Node 22.x](https://github.com/Muhammed-21mustafa/-tracefolio/actions/runs/50169020330/job/154728406104) again before any steps ran because no hosted macOS ARM64 runner was available. Across both attempts, 24/25 targets passed. No test failed. The workflow concluded with `failure` and one target remains unverified.
+- The research commit `5a736cd` carried `[skip ci]`, so the fast-forward did not start a new hosted run. The macOS ARM64 Node 22.x isolated SQLite check remains open.
+- On Windows x64 with Node 22.22.1, post-merge typecheck, lint, build and clean tarball checks passed. `npm test` passed 96 tests with zero failures and one POSIX-only skip. Symlink and junction checks passed. Two PDFs indexed five pages, both were unchanged on refresh and `timeoutMs` returned three verified excerpts.
 
 ## Step 3.1c · closed by owner approval
 

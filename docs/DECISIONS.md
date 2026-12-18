@@ -6,7 +6,7 @@ Reviewed 2026-12-05. Product requirements P1–P7 are approved. Phase 01 selecti
 
 The owner approved recursive root containment, no symlink traversal, partial document names and unique IDs. Edition parsing is deferred.
 
-The private CLI targets Node 22.22.1+ within 22 and 24.15.0+ within 24 to include the local environment and proposed LTS baseline. These are matrix targets. Revisit before integrating the parser. The CLI uses ESM, NodeNext, a manifest-based version and an npm bin. No runtime dependencies are required.
+The private CLI targets Node 22.22.1+ within 22 and 24.15.0+ within 24 as defined by the package manifest. The CLI uses ESM, NodeNext, a manifest-based version and an npm bin. Phase 01 required no runtime dependencies. Step 3.2 packages PDF.js for indexing.
 
 Registry checks selected TypeScript 7.0.2, Node 22 types 22.20.7 and Biome 2.6.10 as exact development pins. Biome supplies basic lint with one tool. Node’s built-in test runner avoids a separate framework. Platform binaries in development require real runner checks. [TypeScript](https://www.typescriptlang.org/docs/handbook/modules/reference.html) · [Node types](https://www.npmjs.com/package/@types/node) · [Biome](https://biomejs.dev/guides/getting-started/) · [Node tests](https://nodejs.org/api/test.html)
 
@@ -30,7 +30,7 @@ A wrapper reduces glue but must expose page boundaries and parser controls. Popp
 
 ## D4 · Storage and ranking
 
-**Phase 03.2 owner decision.** The [approved search rules and examples](PHASE_03_02_VALIDATION_PLAN.md#approved-mvp-rules-and-expected-outcomes) govern literal versions, identifiers, ordinary words and HTTP pairs across one five-language collection. Open punctuation and compound forms are listed separately. Production implementation remains pending.
+**Phase 03.2 owner decision.** The [approved search rules and examples](PHASE_03_02_VALIDATION_PLAN.md#approved-mvp-rules-and-expected-outcomes) govern literal versions, identifiers, ordinary words and HTTP pairs across one five-language collection. Open punctuation and compound forms are listed separately. Step 3.2 exposes the implemented exact search through the CLI.
 
 Try SQLite FTS5 with page rows and BM25. Its lower scores sort first. Literal query construction and identifier checks are needed because punctuation can split tokens. Compare against a plain page scan for correctness. A scan is simple but lacks relevance ranking. Embeddings add model downloads and evaluation cost. [FTS5 and BM25](https://www.sqlite.org/fts5.html#the_bm25_function)
 
@@ -40,17 +40,17 @@ Try SQLite FTS5 with page rows and BM25. Its lower scores sort first. Literal qu
 
 Keep SQLite connections, statements and transactions behind a replaceable internal storage layer. Keep driver-specific types out of application and public interfaces. `DatabaseSync` blocks the calling thread, including during lock waits. Bound database work and measure event-loop delays under representative workloads.
 
-Performance on large collections and under high concurrency remains unproven. Production indexing and search still require end-to-end verification. Revisit the driver if measured latency, concurrency or runtime support warrants a change.
+Performance on large collections and under high concurrency remains unproven. Step 3.2 verified the packaged CLI end to end on all 12 application targets. The separate [driver check on macOS ARM64 and Node 22.x](STATUS.md#step-32--standalone-pdf-cli--complete-on-main) remains unverified for this change after a runner capacity cancellation. Revisit the driver if measured latency, concurrency or runtime support warrants a change.
 
 Alternatives considered include `better-sqlite3` with prebuilt binaries and possible local compilation where unavailable. WASM avoids platform binaries but adds asset and persistence complexity. [Node SQLite](https://github.com/nodejs/node/blob/v24.x/doc/api/sqlite.md) · [better-sqlite3](https://github.com/WiseLibs/better-sqlite3)
 
 ## D5 · Distribution and configuration
 
-Propose a single npm `bin` pointing to compiled JS with a Node shebang. Allowlist runtime files and necessary assets. Build before packing. A pinned local install offers repeatability. Global installation simplifies terminal use but depends on PATH. On-demand `npm exec` can fetch packages and prompt during startup. Prefer a preinstalled executable for MCP.
+Step 3.2 ships a single npm `bin`, `tracefolio`, pointing to compiled JS with a Node shebang. Allowlist runtime files and necessary assets. Build before packing. A pinned local install offers repeatability. Global installation simplifies terminal use but depends on PATH. On-demand `npm exec` can fetch packages and prompt during startup. Prefer a preinstalled executable for MCP.
 
 Client configuration should use a command and separate argument strings. Test direct Node plus absolute installed entry path where a Windows client cannot launch a `.cmd` shim. A root argument is explicit and portable but visible in process listings. Config files simplify reuse while adding discovery and precedence rules. [npm bin and files](https://docs.npmjs.com/cli/v11/configuring-npm/package-json/) · [npm pack](https://docs.npmjs.com/cli/v11/commands/npm-pack/)
 
-The package and executable names, license, first client and exact dependency pins are open. Check registry availability, namespace rights and dependency licenses before final naming and release. A successful tarball install demonstrates packaging. Public registry installation requires a separately approved publication.
+The private package is `localdoc-mcp`. Public package naming, licensing and first client selection remain open. Check registry availability, namespace rights and dependency licenses before final naming and release. A successful tarball install demonstrates packaging. Public registry installation requires a separately approved publication.
 
 ## D6 · Step 3.1c closure · 2026-12-18
 
