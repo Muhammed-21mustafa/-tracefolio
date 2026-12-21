@@ -96,13 +96,14 @@ test("partial coverage keeps verified hits, sanitizes names and never promises a
   assert.doesNotMatch(search(3,"missing").stdout,/No verified matches/);
 });
 
-test("search budget and 64 MiB preparation overflow are reported without partial publication", async t => {
+test("complete literal miss and 64 MiB preparation overflow are reported without partial publication", async t => {
   const {copy, index, search, path} = await fixture(t);
   for (let i=0;i<8;i++) await copy("pdf/search-terms.pdf", `terms-${i}.pdf`);
   index();
-  const miss = search(3,"missing");
-  assert.match(miss.stderr,/Search limit reached/);
-  assert.doesNotMatch(miss.stdout,/No verified matches/);
+  const miss = search(0,"missing");
+  assert.doesNotMatch(miss.stderr,/Search limit reached/);
+  assert.match(miss.stdout,/No verified matches/);
+  assert.match(search().stdout,/Additional matches may exist/);
   const before = await readFile(path);
   // Each copy contains at least 601 mapping spans charged at 384 bytes each.
   for (let i=8;i<300;i++) await copy("pdf/search-terms.pdf", `terms-${i}.pdf`);

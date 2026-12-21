@@ -152,40 +152,93 @@ function storage(db: DatabaseSync, root: string) {
       if (published().generation !== expected) throw new Error("Index changed during search. Retry the query.");
     },
 
-    candidateBatch(expected: number, phrase: string | null, name: string | null, documentId: string | null,
-      limit: number, offset: number) {
+    // Scope by document before reading page text. A scoped scan visits each
+    // page once, scoring literal candidates by rowid. FTS misses score zero,
+    // after all (negative) BM25 scores, including Unicode fallback matches.
+    *scanCandidates(expected: number, phrase: string | null, literal: string,
+      name: string | null, documentId: string | null, maxRows: number,
+      excluded: readonly number[] = []) {
       db.exec("BEGIN");
       try {
         if (published().generation !== expected) throw new Error("Index changed during search. Retry the query.");
-        const source = phrase === null
-          ? "pages p"
-          : "page_fts JOIN pages p ON p.page_id=page_fts.rowid";
-        const rows = db.prepare(`
-          SELECT d.*, p.page_id, p.physical_page, p.display_text, p.search_text, p.source_spans
-          FROM ${source} JOIN documents d ON d.document_id=p.document_id
-          WHERE ${phrase === null ? "" : "page_fts MATCH ? AND "}
-            p.status='text' AND d.status IN ('complete','partial')
-            AND (? IS NULL OR instr(d.document, ?) > 0)
-            AND (? IS NULL OR d.document_id = ?)
-          ORDER BY ${phrase === null ? "" : "bm25(page_fts), "}d.relative_path, p.physical_page
-          LIMIT ? OFFSET ?
-        `).all(...(phrase === null ? [] : [phrase]), name, name, documentId, documentId, limit, offset);
-        db.exec("COMMIT");
-        return rows.map(row => {
-          const doc = documentState(row);
-          const { page_id, physical_page, display_text, search_text, source_spans } = row;
-          if (doc.digest === null || doc.pageCount === null
-            || typeof page_id !== "number" || !Number.isSafeInteger(page_id)
-            || typeof physical_page !== "number" || !Number.isSafeInteger(physical_page)
-            || physical_page < 1 || physical_page > doc.pageCount
-            || typeof display_text !== "string" || typeof search_text !== "string"
-            || typeof source_spans !== "string") throw new Error("Invalid indexed page");
-          return { ...doc, digest: doc.digest, pageId: page_id, page: physical_page,
-            displayText: display_text, searchText: search_text, sourceSpans: source_spans };
-        });
-      } catch (error) {
-        if (db.isTransaction) db.exec("ROLLBACK");
-        throw error;
+        const scoped = name !== null || documentId !== null;
+        const projection = `
+          SELECT p.page_id, p.physical_page, d.relative_path,
+            length(CAST(p.search_text AS BLOB)) AS bytes,
+            CASE WHEN instr(p.search_text, ?) > 0 THEN p.search_text END AS literal_text,`;
+        const eligible = "p.status='text' AND d.status IN ('complete','partial')";
+        const docs = "CROSS JOIN documents d ON d.document_id=p.document_id";
+        let sql: string;
+        const params: (number | string)[] = [literal];
+        if (scoped) {
+          if (phrase === null) throw new Error("Scoped search requires a phrase");
+          sql = `${projection}
+            CASE WHEN instr(p.search_text, ?) > 0 THEN coalesce((
+              SELECT bm25(page_fts) FROM page_fts
+              WHERE rowid=p.page_id AND page_fts MATCH ?
+            ), 0) ELSE 0 END AS score
+            FROM documents d CROSS JOIN pages p ON p.document_id=d.document_id
+            WHERE ${eligible}`;
+          params.push(literal, phrase);
+          if (documentId !== null) {
+            sql += " AND d.document_id=?";
+            params.push(documentId);
+          }
+          if (name !== null) {
+            sql += " AND instr(d.document, ?) > 0";
+            params.push(name);
+          }
+          sql += " ORDER BY d.relative_path, p.physical_page";
+        } else if (phrase !== null) {
+          sql = `${projection} bm25(page_fts) AS score
+            FROM page_fts CROSS JOIN pages p ON p.page_id=page_fts.rowid
+            ${docs} WHERE page_fts MATCH ? AND ${eligible}`;
+          params.push(phrase);
+        } else {
+          sql = `${projection} 0 AS score FROM pages p ${docs} WHERE ${eligible}`;
+          // One bounded parameter avoids a variable count limit and skips even
+          // FTS case decoys before computing text size or testing the literal.
+          if (excluded.length) {
+            sql += " AND p.page_id NOT IN (SELECT value FROM json_each(?))";
+            params.push(JSON.stringify(excluded));
+          }
+        }
+        const rows = db.prepare(sql + " LIMIT ?").iterate(...params, maxRows + 1);
+        for (const row of rows) {
+          const { page_id, physical_page, relative_path, bytes, literal_text, score } = row;
+          if (typeof page_id !== "number" || !Number.isSafeInteger(page_id)
+            || typeof physical_page !== "number" || typeof relative_path !== "string"
+            || typeof bytes !== "number" || typeof score !== "number"
+            || (literal_text !== null && typeof literal_text !== "string")) throw corruptIndex();
+          yield { pageId: page_id, page: physical_page, path: relative_path, bytes, text: literal_text, score };
+        }
+      } finally {
+        // Also releases the read transaction on early termination, before any file I/O.
+        db.exec("ROLLBACK");
+      }
+    },
+
+    evidencePage(expected: number, pageId: number) {
+      db.exec("BEGIN");
+      try {
+        if (published().generation !== expected) throw new Error("Index changed during search. Retry the query.");
+        const row = db.prepare(`
+          SELECT d.*, p.physical_page, p.display_text, p.search_text, p.source_spans
+          FROM pages p JOIN documents d ON d.document_id=p.document_id
+          WHERE p.page_id=? AND p.status='text' AND d.status IN ('complete','partial')
+        `).get(pageId);
+        if (!row) throw corruptIndex();
+        const doc = documentState(row);
+        const { physical_page, display_text, search_text, source_spans } = row;
+        if (doc.digest === null || doc.pageCount === null
+          || typeof physical_page !== "number" || !Number.isSafeInteger(physical_page)
+          || physical_page < 1 || physical_page > doc.pageCount
+          || typeof display_text !== "string" || typeof search_text !== "string"
+          || typeof source_spans !== "string") throw corruptIndex();
+        return { ...doc, digest: doc.digest, page: physical_page,
+          displayText: display_text, searchText: search_text, sourceSpans: source_spans };
+      } finally {
+        db.exec("ROLLBACK");
       }
     },
 
@@ -266,7 +319,7 @@ function storage(db: DatabaseSync, root: string) {
 }
 
 export type IndexStorage = ReturnType<typeof storage>;
-export type IndexReader = Pick<IndexStorage, "root" | "searchMetadata" | "verifyGeneration" | "candidateBatch" | "close">;
+export type IndexReader = Pick<IndexStorage, "root" | "searchMetadata" | "verifyGeneration" | "scanCandidates" | "evidencePage" | "close">;
 
 function unavailableIndex() {
   return Object.assign(new Error("Index unavailable. Retry after the writer finishes or recovers the index."),
@@ -327,8 +380,8 @@ export async function openRootIndexReadOnly(allowedRoot: string): Promise<IndexR
       throw Object.assign(new Error("Index has not been published. Refresh it first."), { code: "INDEX_UNPUBLISHED" });
     }
     db.exec("COMMIT");
-    const { searchMetadata, candidateBatch, verifyGeneration, close } = storage(db, root);
-    return { root, searchMetadata, candidateBatch, verifyGeneration, close };
+    const { searchMetadata, scanCandidates, evidencePage, verifyGeneration, close } = storage(db, root);
+    return { root, searchMetadata, scanCandidates, evidencePage, verifyGeneration, close };
   } catch (error) {
     db?.close();
     if (error instanceof Error && "code" in error && error.code === "ERR_SQLITE_ERROR"

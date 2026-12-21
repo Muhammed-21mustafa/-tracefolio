@@ -22,6 +22,7 @@ export async function searchCommand(root: string, query: string): Promise<number
       for (const warning of result.warnings) console.error(warningText[warning]);
     }
     console.log(`Verified results shown: ${result.hits.length}`);
+    if (result.limitReached) console.log("Result limit reached. Additional matches may exist.");
     for (const hit of result.hits) {
       console.log(`\n[${hit.rank}] ${terminalText(hit.relativePath)} | PDF page ${hit.page}`);
       console.log(`    ${terminalText(hit.excerpt)}`);

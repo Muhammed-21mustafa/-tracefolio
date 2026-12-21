@@ -278,50 +278,208 @@ test("a real POSIX permission denial suppresses A while retaining verified B", {
   }
 });
 
+// Synthetic normalized pages enter the real SQLite publisher. Real PDF sourcing
+// and excerpt fidelity are tested separately with the binary fixtures above.
+function publishText(index, groups) {
+  const {generation, documents} = index.snapshot();
+  assert.ok(index.publish(generation, groups.map((text, i) => ({
+    ...documents[i], pageCount: text.length,
+    pages: text.map((displayText, j) => ({
+      status: "text", page: j + 1, displayText, ...normalizeText(displayText),
+    })),
+  })), []));
+}
+
+test("1,025 literal C pages, 909 decoys before 116 exact pages, one source read", async t => {
+  const {index} = await fixture(t, [...manuals, ["trace/A/manual.pdf", "C.pdf"]]);
+  publishText(index, [Array(500).fill("C++"), Array(409).fill("C#"), Array(116).fill("C")]);
+  const reads = [];
+  const result = await searchIndex(index, {query:"C"}, async (root, doc) => {
+    reads.push(doc.relativePath);
+    return readPdfCandidate(root,doc);
+  });
+  assert.deepEqual(reads, ["C.pdf"]);
+  assert.equal(result.status,"ok");
+  assert.equal(result.limitReached,true);
+  assert.deepEqual(result.hits.map(h=>[h.relativePath,h.page,h.excerpt]),
+    [1,2,3,4,5].map(n=>["C.pdf",n,"C"]));
+});
+
+test("FTS noise, case and literal substrings cannot exhaust evidence checks", async t => {
+  const {index} = await fixture(t, manuals);
+  const text = [...Array(180).fill("C C++17 ASP.NET SQLData 2.40 getElementByIdExtra"),
+    "C#","C++",".NET","SQL","2.4","getElementById"];
+  publishText(index,[text]);
+  for (const [i,query] of text.slice(180).entries()) {
+    const found=await searchIndex(index,{query});
+    assert.equal(found.status,"ok",query);
+    assert.deepEqual(found.hits.map(h=>[h.page,h.excerpt]),[[181+i,query]],query);
+    assert.equal(found.limitReached,false);
+  }
+  for (const query of ["getElementByID","C###","2.400","getElementBy","absent"]) {
+    const miss=await searchIndex(index,{query},async()=>assert.fail("decoy read"));
+    assert.equal(miss.status,"no_matches",query);
+    assert.deepEqual(miss.warnings,[]);
+  }
+});
+
 for (const total of [128, 129]) {
-  test(`FTS and literal scan share a budget across ${total} unique pages`, async t => {
-    const { index } = await fixture(t, manuals);
-    const { generation, documents: [doc] } = index.snapshot();
-    const text = total === 128
-      ? [...Array(127).fill("FOO"), "foo\uE000"]
-      : ["foo\uE000", "foo\uE001", ...Array(127).fill("FOO")];
-    assert.ok(index.publish(generation, [{
-      ...doc, pageCount: total,
-      pages: text.map((displayText, i) => ({
-        page: i + 1, status: "text", displayText, ...normalizeText(displayText),
-      })),
-    }], []));
-    assert.equal(index.candidateBatch(generation + 1, '"foo"', null, doc.documentId, 128, 0).length, 127);
-    const reads = [];
-    const result = await searchIndex(index, { query: "foo", documentId: doc.documentId }, async (root, candidate) => {
-      reads.push(candidate.relativePath);
-      return readPdfCandidate(root, candidate);
+  test("case decoys leave literal fallback complete across "+total+" rows", async t => {
+    const {index} = await fixture(t,manuals);
+    const text=total===128 ? [...Array(127).fill("FOO"),"foo\uE000"]
+      : ["foo\uE000","foo\uE001",...Array(127).fill("FOO")];
+    publishText(index,[text]);
+    const { generation, documents: [{ documentId }] } = index.snapshot();
+    const rows = [...index.scanCandidates(generation, '"foo"', "foo", null, null, 130)];
+    assert.equal(rows.length, 127);
+    assert.ok(rows.every(row => row.text === null));
+    const reads=[];
+    const result=await searchIndex(index,{query:"foo", documentId},async(root,doc)=>{
+      reads.push(doc.relativePath);
+      return readPdfCandidate(root,doc);
     });
-    assert.deepEqual(reads, [A]);
-    assert.deepEqual(result.hits.map(hit => [hit.page, hit.rank, hit.excerpt]), [
-      [total === 128 ? 128 : 1, 1, "foo\uE000"],
-    ]);
-    assert.equal(result.status, total === 128 ? "ok" : "incomplete");
-    assert.deepEqual(result.warnings, total === 128 ? [] : ["search_budget"]);
+    assert.deepEqual(reads,[A]);
+    assert.deepEqual(result.hits.map(h=>[h.page,h.rank,h.excerpt]),total===128?
+      [[128,1,"foo\uE000"]]:[[1,1,"foo\uE000"],[2,2,"foo\uE001"]]);
+    assert.equal(result.status,"ok");
+    assert.deepEqual(result.warnings,[]);
+  });
+
+  test("FTS and fallback share 128 exact evidence slots, needed page "+total, async t=>{
+    const {index,root}=await fixture(t,manuals);
+    publishText(index,[Array(total-1).fill("foo"),["foo\uE000"]]);
+    await unlink(join(root,A));
+    const reads=[];
+    const result=await searchIndex(index,{query:"foo"},async(dir,doc)=>{
+      reads.push(doc.relativePath);
+      return readPdfCandidate(dir,doc);
+    });
+    assert.deepEqual(reads,total===128?[A,B]:[A]);
+    assert.equal(result.status,"incomplete");
+    assert.deepEqual(result.hits.map(h=>h.relativePath),total===128?[B]:[]);
+    assert.deepEqual(result.warnings.sort(),total===128?["unverified_source"]:["search_budget","unverified_source"]);
   });
 }
 
-test("a new page beyond the shared budget cannot turn an uncertain result into no_matches", async t => {
+test("128 FTS false positives do not hide the only Unicode fallback hit",async t=>{
+  const {index}=await fixture(t,manuals);
+  publishText(index,[[...Array(128).fill("FOO"),"foo\uE000"]]);
+  const result=await searchIndex(index,{query:"foo"});
+  assert.equal(result.status,"ok");
+  assert.deepEqual(result.hits.map(h=>h.page),[129]);
+});
+
+test("a bounded literal scan never declares absence past its page limit",async t=>{
+  const {index}=await fixture(t,Array.from({length:17},(_,i)=>["trace/B/manual.pdf","doc"+i+".pdf"]));
+  const groups=Array.from({length:16},()=>Array(500).fill("other"));
+  publishText(index,[...groups,Array(192).fill("other")]);
+  assert.equal((await searchIndex(index,{query:"missing"})).status,"no_matches");
+  publishText(index,[...groups,[...Array(192).fill("other"),"missing\uE000"]]);
+  const result=await searchIndex(index,{query:"missing"});
+  assert.equal(result.status,"incomplete");
+  assert.deepEqual(result.warnings,["search_budget"]);
+  assert.deepEqual(result.hits,[]);
+  const filtered = await searchIndex(index, { query: "missing", name: "doc" });
+  assert.equal(filtered.status, "incomplete");
+  assert.deepEqual(filtered.warnings, ["search_budget"]);
+});
+
+test("filtered search ignores 8192 unrelated FTS pages in either publication order", async t => {
+  const files = Array.from({ length: 17 }, (_, i) => ["trace/B/manual.pdf", `noise-${i}.pdf`]);
+  const { index } = await fixture(t, [...files, ["trace/A/manual.pdf", "target.pdf"]]);
+  const { documents } = index.snapshot();
+  const target = documents.find(d => d.document === "target.pdf");
+  const noise = documents.filter(d => d !== target);
+  function prepared(doc, text) {
+    return { ...doc, pageCount: text.length, pages: text.map((displayText, i) => ({
+      status: "text", page: i + 1, displayText, ...normalizeText(displayText),
+    })) };
+  }
+  const others = noise.map((d, i) => prepared(d, Array(i < 16 ? 500 : 192).fill("FOO")));
+  const wanted = prepared(target, ["foo\uE000", "foo", "foo foo foo"]);
+  for (const docs of [[...others, wanted], [wanted, ...others]]) {
+    assert.ok(index.publish(index.snapshot().generation, docs, []));
+    for (const filter of [{ name: "arget" }, { documentId: target.documentId }]) {
+      const result = await searchIndex(index, { query: "foo", ...filter });
+      assert.equal(result.status, "ok");
+      assert.deepEqual(result.warnings, []);
+      assert.deepEqual(result.hits.map(h => h.page), [3, 2, 1]);
+      assert.ok(result.hits.every(h => h.documentId === target.documentId));
+      assert.equal((await searchIndex(index, { query: "missing", ...filter })).status, "no_matches");
+    }
+  }
+});
+
+test("filtered technical terms retain exact Unicode evidence and reject a changed source", async t => {
+  const { index, root } = await fixture(t, manuals);
+  const queries = ["C", "C#", "SQL", "JavaScript", "Dönüşüm"];
+  const text = queries.map(q => q.normalize("NFD"));
+  publishText(index, [["C++ SQLData javascript Donusum", ...text], text]);
+  const { documents } = index.snapshot();
+  const documentId = documents.find(d => d.relativePath === A).documentId;
+  for (const [i, query] of queries.entries()) {
+    const result = await searchIndex(index, { query, documentId });
+    assert.equal(result.status, "ok");
+    assert.deepEqual(result.hits.map(h => [h.relativePath, h.page, h.excerpt, h.match]),
+      [[A, i + 2, text[i], { start: 0, end: text[i].length }]]);
+  }
+  await copyFile(join(root, B), join(root, A));
+  const stale = await searchIndex(index, { query: "JavaScript", name: "manual" });
+  assert.equal(stale.status, "incomplete");
+  assert.deepEqual(stale.warnings, ["unverified_source"]);
+  assert.deepEqual(stale.hits.map(h => h.relativePath), [B]);
+});
+
+test("fallback excludes all FTS rows including literal misses before charging scan work", async t => {
   const { index } = await fixture(t, manuals);
-  const { generation, documents: [doc] } = index.snapshot();
-  const text = [...Array(128).fill("FOO"), "foo\uE000"];
-  assert.ok(index.publish(generation, [{
-    ...doc, pageCount: text.length,
-    pages: text.map((displayText, i) => ({
-      page: i + 1, status: "text", displayText, ...normalizeText(displayText),
-    })),
-  }], []));
-  const result = await searchIndex(index, { query: "foo", documentId: doc.documentId }, async () => {
-    assert.fail("the 129th candidate must not reach source verification");
-  });
-  assert.equal(result.status, "incomplete");
-  assert.deepEqual(result.warnings, ["search_budget"]);
-  assert.deepEqual(result.hits, []);
+  publishText(index, [["FOO", "foo", "foo\uE000"], ["other"]]);
+  const scanned = [];
+  const reader = {
+    ...index,
+    *scanCandidates(...args) {
+      for (const row of index.scanCandidates(...args)) {
+        scanned.push(row.pageId);
+        yield row;
+      }
+    },
+  };
+  const result = await searchIndex(reader, { query: "foo" });
+  assert.equal(result.status, "ok");
+  assert.deepEqual(result.hits.map(h => h.page), [2, 3]);
+  assert.equal(new Set(scanned).size, 4);
+  assert.equal(scanned.length, 4);
+});
+
+test("the two passes share 32 MiB of UTF-8 scan work even on literal misses", async t => {
+  const files = Array.from({ length: 4 }, (_, i) => ["trace/B/manual.pdf", `bytes-${i}.pdf`]);
+  const { index } = await fixture(t, files);
+  // 256 distinct 64 KiB pages per pass. FTS rows must not be charged twice.
+  const fill = "\u3002".repeat(21844);
+  const fts = Array(128).fill("FOO " + fill);
+  const other = Array(128).fill("bar " + fill);
+  assert.equal(Buffer.byteLength(fts[0]), 65536);
+  assert.equal(Buffer.byteLength(other[0]), 65536);
+  publishText(index, [fts, fts, other, other]);
+  const noRead = async () => assert.fail("no exact source");
+  assert.equal((await searchIndex(index, { query: "foo" }, noRead)).status, "no_matches");
+  publishText(index, [fts, fts, other, [...other, "."]]);
+  const over = await searchIndex(index, { query: "foo" }, noRead);
+  assert.equal(over.status, "incomplete");
+  assert.deepEqual(over.warnings, ["search_budget"]);
+  assert.deepEqual(over.hits, []);
+});
+
+test("literal pages count once against 4M UTF-16 units even across both passes", async t => {
+  const { index } = await fixture(t, manuals);
+  const pages = Array(16).fill("C++" + ".".repeat(249997));
+  const noRead = async () => assert.fail("decoys cannot reach verification");
+  publishText(index, [pages, ["other"]]);
+  assert.equal((await searchIndex(index, { query: "C" }, noRead)).status, "no_matches");
+  publishText(index, [pages, ["C\uE000"]]);
+  const over = await searchIndex(index, { query: "C" }, noRead);
+  assert.equal(over.status, "incomplete");
+  assert.deepEqual(over.warnings, ["search_budget"]);
+  assert.deepEqual(over.hits, []);
 });
 
 test("rejects unsupported outer punctuation explicitly", async t => {
@@ -342,7 +500,7 @@ test("finds exact Unicode boundaries that the FTS5 tokenizer misses", async t =>
       page: i + 1, status: "text", displayText, ...normalizeText(displayText),
     })),
   }], []));
-  const raw = index.candidateBatch(generation + 1, '"foo"', null, null, 8, 0);
+  const raw = [...index.scanCandidates(generation + 1, '"foo"', "foo", null, null, 8)];
   assert.deepEqual(raw.map(row => row.page), [1]);
   const result = await searchIndex(index, { query: "foo" });
   assert.equal(result.status, "ok");

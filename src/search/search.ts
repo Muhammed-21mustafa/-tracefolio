@@ -4,8 +4,12 @@ import { mapSearchRange, normalizeText } from "../pdf/normalize-text.js";
 import { exactMatch, type TextRange } from "./exact-match.js";
 
 const EXCERPT_UNITS = 600;
-const BATCH_SIZE = 8;
-const CANDIDATE_LIMIT = 128;
+// Per-pass SQLite row ceiling. Charge both passes for UTF-8 bytes scanned,
+// but only unique literal pages for regex work (one PDF text allowance).
+const SCAN_ROWS = 8192;
+const SCAN_BYTES = 32 * 1024 * 1024;
+const EXACT_UNITS = 4_000_000;
+const EVIDENCE_LIMIT = 128;
 const SOURCE_LIMIT = 32;
 
 export interface SearchRequest {
@@ -79,51 +83,80 @@ export async function searchIndex(
   const warnings = new Set<"partial_index" | "unverified_source" | "search_budget" | "excerpt_budget">();
   if (coverage.partial || coverage.failed) warnings.add("partial_index");
 
-  // When the ranked candidates run out, check remaining pages using the same
-  // literal matcher. SQLite and JavaScript can classify Unicode differently.
-  const seen = new Set<number>();
-  for (const candidatePhrase of [phrase, null]) {
-    for (let offset = 0; hits.length < query.limit; offset += BATCH_SIZE) {
-      const rows = index.candidateBatch(generation, candidatePhrase, query.name, query.documentId, BATCH_SIZE, offset);
-      for (const row of rows) {
-        if (seen.has(row.pageId)) continue;
-        if (seen.size === CANDIDATE_LIMIT) {
+  const ftsPages: number[] = [];
+  const scoped = query.name !== null || query.documentId !== null;
+  let scanBytes = 0;
+  let exactUnits = 0;
+  let evidencePages = 0;
+  type Candidate = { pageId: number; score: number; path: Buffer; page: number; range: TextRange };
+  const compare = (a: Candidate, b: Candidate) =>
+    a.score - b.score || a.path.compare(b.path) || a.page - b.page;
+
+  // Rank only lightweight exact matches. Keep one extra to detect a real
+  // evidence overflow. SQL BINARY tiebreaks compare UTF-8 bytes, not locale.
+  for (const candidatePhrase of scoped ? [phrase] : [phrase, null]) {
+    const ranked: Candidate[] = [];
+    let scanned = 0;
+    const stream = index.scanCandidates(generation, candidatePhrase, query.searchText,
+      query.name, query.documentId, SCAN_ROWS, candidatePhrase === null ? ftsPages : []);
+    for (const candidate of stream) {
+      scanBytes += candidate.bytes;
+      if (++scanned > SCAN_ROWS || scanBytes > SCAN_BYTES) {
+        warnings.add("search_budget");
+        break;
+      }
+      if (!scoped && candidatePhrase !== null) ftsPages.push(candidate.pageId);
+      if (candidate.text === null) continue;
+      exactUnits += candidate.text.length;
+      if (exactUnits > EXACT_UNITS) {
+        warnings.add("search_budget");
+        break;
+      }
+      const range = exactMatch(candidate.text, query.searchText);
+      if (!range) continue;
+      ranked.push({ pageId: candidate.pageId, score: candidate.score,
+        path: Buffer.from(candidate.path), page: candidate.page, range });
+      if (ranked.length >= 2 * EVIDENCE_LIMIT) {
+        ranked.sort(compare);
+        ranked.length = EVIDENCE_LIMIT + 1;
+      }
+    }
+
+    for (const { pageId, range } of ranked.sort(compare)) {
+      if (evidencePages === EVIDENCE_LIMIT) {
+        warnings.add("search_budget");
+        break;
+      }
+      evidencePages++;
+      const row = index.evidencePage(generation, pageId);
+      if (!verified.has(row.documentId)) {
+        if (verified.size === SOURCE_LIMIT) {
           warnings.add("search_budget");
           break;
         }
-        seen.add(row.pageId);
-        const range = exactMatch(row.searchText, query.searchText);
-        if (!range) continue;
-        if (!verified.has(row.documentId)) {
-          if (verified.size === SOURCE_LIMIT) {
-            warnings.add("search_budget");
-            break;
-          }
-          const source = await readSource(read, index.root, identity, row);
-          verified.set(row.documentId, "contentDigest" in source && source.contentDigest === row.digest);
-        }
-        if (!verified.get(row.documentId)) {
-          warnings.add("unverified_source");
-          continue;
-        }
-        const normalized = normalizeText(row.displayText);
-        if (normalized.searchText !== row.searchText || JSON.stringify(normalized.searchSpans) !== row.sourceSpans) {
-          throw new Error("Invalid indexed source mapping");
-        }
-        const match = mapSearchRange(normalized, range.start, range.end);
-        const context = excerptRange(row.displayText, match);
-        if (!context) {
-          warnings.add("excerpt_budget");
-          continue;
-        }
-        hits.push({
-          documentId: row.documentId, document: row.document, relativePath: row.relativePath,
-          digest: row.digest, page: row.page, rank: hits.length + 1, match, context,
-          excerpt: row.displayText.slice(context.start, context.end),
-        });
-        if (hits.length === query.limit) break;
+        const source = await readSource(read, index.root, identity, row);
+        verified.set(row.documentId, "contentDigest" in source && source.contentDigest === row.digest);
       }
-      if (rows.length < BATCH_SIZE || warnings.has("search_budget")) break;
+      if (!verified.get(row.documentId)) {
+        warnings.add("unverified_source");
+        continue;
+      }
+      const normalized = normalizeText(row.displayText);
+      if (normalized.searchText !== row.searchText || JSON.stringify(normalized.searchSpans) !== row.sourceSpans) {
+        throw new Error("Invalid indexed source mapping");
+      }
+      const match = mapSearchRange(normalized, range.start, range.end);
+      const context = excerptRange(row.displayText, match);
+      if (!context) {
+        warnings.add("excerpt_budget");
+        continue;
+      }
+      hits.push({
+        documentId: row.documentId, document: row.document, relativePath: row.relativePath,
+        digest: row.digest, page: row.page, rank: hits.length + 1, match, context,
+        excerpt: row.displayText.slice(context.start, context.end),
+      });
+      if (hits.length === query.limit) break;
     }
     if (hits.length >= query.limit || warnings.has("search_budget")) break;
   }
@@ -131,5 +164,5 @@ export async function searchIndex(
   await verifyRoot(index.root, identity);
   index.verifyGeneration(generation);
   const status = warnings.size ? "incomplete" : hits.length ? "ok" : "no_matches";
-  return { status, generation, completedAt, coverage, warnings: [...warnings], hits } as const;
+  return { status, generation, completedAt, coverage, limitReached: hits.length === query.limit, warnings: [...warnings], hits } as const;
 }
