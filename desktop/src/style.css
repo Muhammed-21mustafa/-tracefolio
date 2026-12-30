@@ -580,6 +580,105 @@ aside {
 .spin {
 	animation: spin 1s linear infinite;
 }
+.shelf {
+	flex: 1;
+	padding: 0 32px;
+}
+.shelf .bar {
+	padding: 0;
+	border-bottom: 1px solid var(--line);
+}
+.shelf .bar .primary {
+	color: var(--bg);
+	padding: 9px 15px;
+}
+.shelf-title,
+.book,
+.pager {
+	display: flex;
+	align-items: center;
+	gap: 12px;
+}
+.shelf-title {
+	padding: 24px 0;
+	color: var(--green);
+	font-size: 17px;
+}
+.shelf-title strong {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+.shelf-title small {
+	white-space: nowrap;
+}
+.shelf-body {
+	flex: 1;
+}
+.shelf table {
+	width: 100%;
+	border-collapse: collapse;
+	table-layout: fixed;
+	text-align: left;
+}
+.shelf th {
+	position: sticky;
+	top: 0;
+	background: var(--side);
+	font-size: 12px;
+	font-weight: 550;
+	color: var(--muted);
+}
+.shelf th:nth-child(2) {
+	width: 14%;
+}
+.shelf th:last-child {
+	width: 26%;
+}
+.shelf td,
+.shelf th {
+	padding: 12px 16px;
+	border-bottom: 1px solid var(--line);
+	overflow-wrap: anywhere;
+}
+.shelf tbody tr:hover {
+	background: var(--side);
+}
+.book {
+	font-weight: 560;
+}
+.shelf td small {
+	display: block;
+	margin-top: 4px;
+	font-weight: 400;
+}
+.state {
+	color: var(--green);
+	font-weight: 550;
+}
+.state::before {
+	content: "";
+	display: inline-block;
+	margin-right: 8px;
+	width: 7px;
+	height: 7px;
+	border-radius: 50%;
+	background: currentColor;
+}
+.state.failed,
+.state.partial {
+	color: light-dark(#9b421f, #ffbd97);
+}
+.pager {
+	padding: 15px 0;
+	border-top: 1px solid var(--line);
+}
+.pager small {
+	margin-right: auto;
+}
+.pager button {
+	padding: 6px 10px;
+}
 @keyframes spin {
 	to {
 		transform: rotate(360deg);

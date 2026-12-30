@@ -51,7 +51,9 @@ export class Core {
 				!message ||
 				typeof message !== "object" ||
 				!("kind" in message) ||
-				!["results", "library", "error"].includes(String(message.kind))
+				!["results", "library", "error", "review", "page"].includes(
+					String(message.kind),
+				)
 			) {
 				c.kill();
 				return;
@@ -73,6 +75,10 @@ export class Core {
 				if (e && this.child === c) c.kill();
 			});
 		});
+	}
+	async reset() {
+		await this.stop();
+		this.stopping = false;
 	}
 	async stop() {
 		this.stopping = true;

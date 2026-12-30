@@ -1,12 +1,12 @@
 import {
-	app,
+	app, safeStorage,
 	BrowserWindow,
 	dialog,
 	ipcMain,
 	protocol,
 	session,
 } from "electron";
-import { readFile } from "node:fs/promises";
+import { readFile, writeFile, unlink, lstat, rename } from "node:fs/promises";
 import { join } from "node:path";
 import { Core } from "./controller";
 import {
@@ -26,7 +26,7 @@ const assets = new Map([
 	["tracefolio://desktop/app.css", ["app.css", "text/css"]],
 ]);
 const csp =
-	"default-src 'none'; script-src 'self'; style-src 'self'; font-src data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
+	"default-src 'none'; script-src 'self'; style-src 'self'; font-src data:; img-src data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
 let core: Core | undefined;
 let closing = false;
 async function start() {
@@ -85,7 +85,18 @@ async function start() {
 	});
 	core = backend;
 	let busy = false;
-	for (const op of ["choose", "refresh", "search"]) {
+	let canRestore = true;
+	const grant = join(app.getPath("userData"), "selected-library.bin");
+	async function fingerprint(path: string) {
+		const info = await lstat(path, { bigint: true });
+		if (!info.isDirectory() || !info.ino) throw Error("Invalid folder");
+		return String(info.dev) + ":" + String(info.ino);
+	}
+	const secure = async () => await safeStorage.isAsyncEncryptionAvailable() && (process.platform !== "linux" || safeStorage.getSelectedStorageBackend() !== "basic_text");
+	async function forget() {
+		try { await unlink(grant) } catch (e) { if ((e as NodeJS.ErrnoException).code !== "ENOENT") throw e }
+	}
+	for (const op of ["choose", "refresh", "search", "list", "review", "page", "find", "next", "restore", "forget"]) {
 		ipcMain.handle(
 			"library:" + op,
 			async (event, ...args: unknown[]): Promise<Response> => {
@@ -105,6 +116,25 @@ async function start() {
 					return failure("Request rejected.");
 				busy = true;
 				try {
+					if (op === "restore") {
+						if (!canRestore) return { kind: "cancel" };
+						canRestore = false;
+						try {
+							if (!(await secure())) return { kind: "cancel" };
+							const saved = JSON.parse((await safeStorage.decryptStringAsync(await readFile(grant))).result);
+							if (typeof saved.path !== "string" || await fingerprint(saved.path) !== saved.key) throw Error();
+							return await backend.invoke({ op: "select", path: saved.path });
+						} catch (e) { return (e as NodeJS.ErrnoException).code === "ENOENT" ? { kind: "cancel" } : failure("Library unavailable. Choose the folder again."); }
+					}
+					canRestore = false;
+					if (op === "forget") {
+						await forget();
+						await backend.reset();
+						return { kind: "cancel" };
+					}
+					if (op === "page") return await backend.invoke({ op: "page", value: args[0] as import("./protocol").Page });
+					if (op === "find") return await backend.invoke({ op: "find", value: args[0] as import("./protocol").Find });
+					if (op === "next") return await backend.invoke({ op: "next" });
 					if (op === "choose") {
 						const result = await dialog.showOpenDialog(win, {
 							title: "Choose a PDF folder",
@@ -124,15 +154,33 @@ async function start() {
 							closing
 						)
 							return { kind: "cancel" };
-						return await backend.invoke({
-							op: "select",
-							path: result.filePaths[0],
-						});
+						const path = result.filePaths[0];
+						const key = await fingerprint(path);
+						await forget();
+						const reply = await backend.invoke({ op: "select", path });
+						if (reply.kind === "library") {
+							try {
+								if (!(await secure()) || await fingerprint(path) !== key) throw Error();
+								const tmp = grant + "." + crypto.randomUUID();
+								await writeFile(tmp, await safeStorage.encryptStringAsync(JSON.stringify({ path, key })), { mode: 0o600, flag: "wx" });
+								await rename(tmp, grant);
+							} catch { return { ...reply, temporary: true } }
+						}
+						return reply;
 					}
 					return await backend.invoke(
-						op === "search"
-							? { op: "search", query: args[0] as string }
-							: { op: "refresh" },
+						op === "review"
+							? {
+								op: "review",
+								previous: args[0] as string,
+								updated: args[1] as string,
+								generation: args[2] as number,
+							}
+							: op === "search"
+								? { op: "search", query: args[0] as string }
+								: op === "list"
+									? { op: "list", offset: args[0] as number, issuesOnly: args[1] === true }
+									: { op: "refresh" },
 					);
 				} catch {
 					return failure(

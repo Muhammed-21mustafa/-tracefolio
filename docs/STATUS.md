@@ -1,4 +1,32 @@
-# Tracefolio status · 2026-12-22
+# Tracefolio status · 2026-12-30
+
+## Find & Verify · Index refresh reliability
+
+- Refresh reopens a source once when the reader reports source_changed. Both attempts use the same root and file checks. Persistent instability removes stale evidence. Search and viewer reads are unchanged.
+- A local Windows refresh recovered all 36 previously failed PDFs on the first attempt. Reopening the index confirmed 155 complete documents and 3,932 physical pages. The original source of instability remains unknown. Two controlled tests exercised the retry and persistent failure.
+- Desktop 6/6. Root 106 passed, two Windows symlink setup failures (EPERM), one skipped. Build and type checks passed. Lint reported 32 informational diagnostics.
+
+## Find & Verify · Windows development build
+
+- Library and search can open real PDF pages. The Node core checks the source digest before rendering with PDF.js. The PDF highlights matching text blocks in yellow for context. Search excerpts highlight just the query. The Source tab preserves exact UTF-16 evidence. The last selected folder can be restored with OS encryption and a folder identity check.
+- Desktop offers exact and flexible matching, case-sensitive file and folder filters, and continuation across bounded batches. BM25 ranking is local to a candidate window. CLI behavior and schema are unchanged.
+- Electron with controlled picker responses verified fixture navigation, highlighting and restart. The hash-matched Open Data Structures Java PDF (334 pages) opened at physical page 35 and scrolled to the table caption. Independent text scan for “the” found 304 pages. All 304 unique pages returned over 62 core requests, including intermediate budget warnings. No personal collection was tested.
+- Library exposes indexing issues by document. A partial search can link back to these issues. Search separates coverage warnings from pagination.
+- Windows local sample, five copies of the same 334-page Open Data Structures book, 1,670 pages total. Indexing took 7.27 s. Median first-batch core times over five runs including opening the index, excluding UI and rendering, were 304 ms for “the”, 452 ms for the table caption on page 35 and 374 ms for an absent token. Repeated content limits generalization.
+- Added desktop build and core tests to the verify matrix. Native Electron UI checks remain separate.
+- Desktop tests 6/6, builds and type checks passed. Root suite 104 passed, 2 Windows symlink setup EPERM failures and 1 skip. Windows Application Control blocked Biome. macOS/Linux desktop, packaged installation and broad accuracy are unverified. Semantic discovery has not started.
+
+## Change impact · Local desktop preview
+
+- In Library, select two indexed PDFs in version order. Compare possible sentence changes and inspect other documents retaining the exact normalized old wording. Evidence includes the physical page, excerpt, UTF-16 range and source hash. Review decisions are temporary. No automatic edits or semantic contradiction detection.
+- Windows desktop tests passed 3/3. Electron with a controlled folder picker found the old policy wording in a third fixture on page 2. Reversing versions removed that hit. Empty pages limited coverage. No personal documents tested.
+- Root tests passed 104/107 with two Windows symlink creation EPERM failures and one skip. Other platforms and real-world accuracy remain unverified.
+
+## Phase 04.2 · Library · Windows verification
+
+- Library lists the selected folder's last published documents, relative subfolders, page counts and status in batches of 50. Reselect the folder after restart. Refresh to incorporate filesystem changes.
+- Desktop tests passed 2/2 including denied access before selection, restart, same-name PDFs and a failed document. A separate Electron UI exercise with a controlled picker response and isolated profile checked 50 valid fixture copies plus one invalid PDF, pagination and return to Search. No personal data used.
+- Root tests passed 104/107, two Windows symlink creation EPERM failures, one skip. Desktop lint has warnings. No macOS or Linux desktop run. Next proposed work is scoped search (04.3).
 
 ## Phase 04.1 · Desktop foundation · Windows verification
 

@@ -56,7 +56,11 @@ export async function refreshIndex(index: IndexStorage, options: RefreshOptions)
     for (const candidate of candidates) {
       const old = previous.get(candidate.documentId);
       previous.delete(candidate.documentId);
-      const source = await readSource(read, root, identity, candidate);
+      let source = await readSource(read, root, identity, candidate);
+      // Discard the unstable read. Reopen and verify from scratch once, only during indexing.
+      if ("reason" in source && source.reason === "source_changed") {
+        source = await readSource(read, root, identity, candidate);
+      }
       if ("reason" in source) {
         budget.metadata("failed", source.reason);
         prepared.push({ ...candidate, digest: null, status: "failed", reason: source.reason, pageCount: null, pages: [] });

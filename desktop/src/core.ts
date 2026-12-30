@@ -1,9 +1,13 @@
+import { review } from "./review";
 import { basename } from "node:path";
 import { checkedRoot } from "../../src/files/discovery";
 import { rootIdentity, verifyRoot } from "../../src/files/read-pdf";
 import { openRootIndex, openRootIndexReadOnly } from "../../src/index/storage";
 import { refreshIndex } from "../../src/index/refresh";
-import { searchIndex } from "../../src/search/search";
+import { renderPage } from "./render";
+import type { Find } from "./protocol";
+let continuation: { options: Find; cursor: SearchWindow } | undefined;
+import { SearchWindow, searchIndex } from "../../src/search/search";
 import {
 	validRequest,
 	failure,
@@ -46,6 +50,7 @@ function error(e: unknown) {
 async function run(req: Request): Promise<Response> {
 	if (req.op === "select") {
 		selected = undefined;
+		continuation = undefined;
 		const root = await checkedRoot(req.path);
 		const identity = await rootIdentity(root);
 		const folder = basename(root) || root;
@@ -74,6 +79,7 @@ async function run(req: Request): Promise<Response> {
 	const { root, identity } = selected;
 	await verifyRoot(root, identity);
 	if (req.op === "refresh") {
+		continuation = undefined;
 		const db = await openRootIndex(root);
 		try {
 			const r = await refreshIndex(db, { preparationBytes });
@@ -99,6 +105,46 @@ async function run(req: Request): Promise<Response> {
 	}
 	const db = await openRootIndexReadOnly(root);
 	try {
+		if (req.op === "page") {
+			db.verifyGeneration(req.value.generation);
+			const response = await renderPage(db, identity, req.value);
+			await verifyRoot(root, identity);
+			db.verifyGeneration(req.value.generation);
+			return response;
+		}
+		if (req.op === "find" || req.op === "next") {
+			const session = req.op === "find" ? { options: req.value, cursor: new SearchWindow(req.value.folder, req.value.flexible) } : continuation;
+			continuation = undefined;
+			if (!session) return failure("Search again to load results.");
+			const { options, cursor } = session;
+			const results = await searchIndex(db, { query: options.query, ...(options.name ? { name: options.name } : {}) }, undefined, cursor);
+			await verifyRoot(root, identity);
+			const more = !!cursor.pending.length || !cursor.exhausted;
+			if (more) continuation = session;
+			return { kind: "results", results, more };
+		}
+		if (req.op === "list") {
+			const metadata = db.searchMetadata();
+			const rows = db.listDocuments(req.offset, req.issuesOnly);
+			db.verifyGeneration(metadata.generation);
+			await verifyRoot(root, identity);
+			return {
+				kind: "library",
+				library: {
+					folder: basename(root) || root,
+					...metadata,
+					rows,
+					offset: req.offset,
+					issuesOnly: !!req.issuesOnly,
+				},
+			};
+		}
+		if (req.op === "review") {
+			const response = await review(db, req, identity);
+			await verifyRoot(root, identity);
+			db.verifyGeneration(req.generation);
+			return response;
+		}
 		const results = await searchIndex(db, { query: req.query });
 		await verifyRoot(root, identity);
 		return { kind: "results", results };

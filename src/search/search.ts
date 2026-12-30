@@ -67,16 +67,42 @@ function excerptRange(text: string, match: TextRange): TextRange | undefined {
   return start <= match.start && end >= match.end ? { start, end } : undefined;
 }
 
+type Candidate = { pageId: number; score: number; path: Buffer; page: number; range: TextRange };
+/** Core-owned, single-query continuation. Never populated from renderer data. */
+export class SearchWindow {
+  after = 0;
+  generation = 0;
+  pending: Candidate[] = [];
+  exhausted = false;
+  constructor(readonly folder: string, readonly flexible: boolean) {}
+}
+
+// Preserve UTF-16 lengths. Fold a single dash only between alphabetic words,
+// never in version suffixes, numeric ranges or symbol-bearing identifiers.
+export function flexibleText(text: string) {
+  return text.replace(/(?<=\p{L})[-‐‑](?=\p{L})/gu, " ")
+    .replace(/\p{Lu}/gu, letter => {
+      const lower = letter === "İ" ? "i" : letter.toLowerCase();
+      return lower.length === letter.length ? lower : letter;
+    });
+}
+
 export async function searchIndex(
   index: IndexReader,
   input: SearchRequest,
   read: typeof readPdfCandidate = readPdfCandidate,
+  window?: SearchWindow,
 ) {
   const query = validate(input);
+  const needle = window?.flexible ? flexibleText(query.searchText) : query.searchText;
   const identity = await rootIdentity(index.root);
   const { generation, completedAt, coverage } = index.searchMetadata(input.documentId);
   if (completedAt === null) throw new Error("Index has not been published. Refresh it first.");
 
+  if (window) {
+    if (window.generation && window.generation !== generation) throw new Error("Index changed");
+    window.generation = generation;
+  }
   const phrase = `"${query.searchText.replaceAll('"', '""')}"`;
   const hits: Hit[] = [];
   const verified = new Map<string, boolean>();
@@ -84,21 +110,23 @@ export async function searchIndex(
   if (coverage.partial || coverage.failed) warnings.add("partial_index");
 
   const ftsPages: number[] = [];
-  const scoped = query.name !== null || query.documentId !== null;
+  const scoped = !!window || query.name !== null || query.documentId !== null;
   let scanBytes = 0;
   let exactUnits = 0;
   let evidencePages = 0;
-  type Candidate = { pageId: number; score: number; path: Buffer; page: number; range: TextRange };
+
   const compare = (a: Candidate, b: Candidate) =>
     a.score - b.score || a.path.compare(b.path) || a.page - b.page;
 
   // Rank only lightweight exact matches. Keep one extra to detect a real
   // evidence overflow. SQL BINARY tiebreaks compare UTF-8 bytes, not locale.
   for (const candidatePhrase of scoped ? [phrase] : [phrase, null]) {
-    const ranked: Candidate[] = [];
+    const ranked: Candidate[] = window?.pending ?? [];
+    if (window) window.pending = [];
+    if (!ranked.length && !window?.exhausted) {
     let scanned = 0;
-    const stream = index.scanCandidates(generation, candidatePhrase, query.searchText,
-      query.name, query.documentId, SCAN_ROWS, candidatePhrase === null ? ftsPages : []);
+    const stream = index.scanCandidates(generation, candidatePhrase, window?.flexible ? "" : query.searchText,
+      query.name, query.documentId, SCAN_ROWS, candidatePhrase === null ? ftsPages : [], window);
     for (const candidate of stream) {
       scanBytes += candidate.bytes;
       if (++scanned > SCAN_ROWS || scanBytes > SCAN_BYTES) {
@@ -106,23 +134,33 @@ export async function searchIndex(
         break;
       }
       if (!scoped && candidatePhrase !== null) ftsPages.push(candidate.pageId);
-      if (candidate.text === null) continue;
+      if (candidate.text === null) {
+        if (window) window.after = candidate.pageId;
+        continue;
+      }
       exactUnits += candidate.text.length;
       if (exactUnits > EXACT_UNITS) {
         warnings.add("search_budget");
         break;
       }
-      const range = exactMatch(candidate.text, query.searchText);
+      if (window) window.after = candidate.pageId;
+      const text = window?.flexible ? flexibleText(candidate.text) : candidate.text;
+      if (!text.includes(needle)) continue;
+      const range = exactMatch(text, needle);
       if (!range) continue;
       ranked.push({ pageId: candidate.pageId, score: candidate.score,
         path: Buffer.from(candidate.path), page: candidate.page, range });
+      if (window && ranked.length === EVIDENCE_LIMIT) break;
       if (ranked.length >= 2 * EVIDENCE_LIMIT) {
         ranked.sort(compare);
         ranked.length = EVIDENCE_LIMIT + 1;
       }
     }
 
-    for (const { pageId, range } of ranked.sort(compare)) {
+    if (window) window.exhausted = ranked.length < EVIDENCE_LIMIT && !warnings.has("search_budget");
+    }
+    ranked.sort(compare);
+    for (const [position, { pageId, range }] of ranked.entries()) {
       if (evidencePages === EVIDENCE_LIMIT) {
         warnings.add("search_budget");
         break;
@@ -131,6 +169,7 @@ export async function searchIndex(
       const row = index.evidencePage(generation, pageId);
       if (!verified.has(row.documentId)) {
         if (verified.size === SOURCE_LIMIT) {
+          if (window) window.pending = ranked.slice(position);
           warnings.add("search_budget");
           break;
         }
@@ -156,13 +195,17 @@ export async function searchIndex(
         digest: row.digest, page: row.page, rank: hits.length + 1, match, context,
         excerpt: row.displayText.slice(context.start, context.end),
       });
-      if (hits.length === query.limit) break;
+      if (hits.length === query.limit) {
+        if (window) window.pending = ranked.slice(position + 1);
+        break;
+      }
     }
     if (hits.length >= query.limit || warnings.has("search_budget")) break;
   }
   // No SQLite transaction is held while source hashes are computed.
   await verifyRoot(index.root, identity);
   index.verifyGeneration(generation);
+  if (window && !window.exhausted && hits.length < query.limit) warnings.add("search_budget");
   const status = warnings.size ? "incomplete" : hits.length ? "ok" : "no_matches";
   return { status, generation, completedAt, coverage, limitReached: hits.length === query.limit, warnings: [...warnings], hits } as const;
 }

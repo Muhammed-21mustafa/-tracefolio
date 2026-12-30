@@ -1,0 +1,16 @@
+.pdf-pager,.filters{display:flex;align-items:center;gap:6px;flex-wrap:wrap;padding:8px 14px;font-size:12px;border-bottom:1px solid var(--line)}
+.pdf-pager button,.filters button,.book button{padding:5px;color:var(--green);font-weight:550}
+.pdf-pager svg{width:16px;height:16px}
+.pdf-pager input,.filters input,.filters select{background:var(--white);color:inherit;border:1px solid var(--line);border-radius:5px;padding:6px;min-width:0}
+.pdf-pager input{width:56px}
+.filters input{width:70px;flex:1}
+.filters{margin:0 0 12px;padding:0 16px 12px}
+.sheet{overflow:auto;text-align:center;padding:15px;color:var(--muted)}
+.sheet img{display:block;margin:auto;box-shadow:0 1px 7px #0002;background:white}
+.reader .bar strong{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.book button{overflow-wrap:anywhere;text-align:left}
+.more button,.notice button{color:var(--green);text-decoration:underline}
+.match-strip{padding:12px 18px;border-top:1px solid var(--line);max-height:24%;overflow:auto;font-size:14px;line-height:1.5;overflow-wrap:anywhere}
+.match-strip small{display:block;color:var(--muted);margin-bottom:4px}
+.results button.more{display:block;width:calc(100% - 24px);margin:10px 12px;background:var(--sel);color:var(--green);border:1px solid var(--edge);border-radius:6px}
+.shelf-title .primary{margin-left:auto;color:var(--green);background:var(--sel);padding:6px 10px}
