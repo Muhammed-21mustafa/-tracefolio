@@ -5,6 +5,7 @@ import {
 	writeFile,
 	cp,
 	mkdtemp,
+	realpath,
 	rm,
 	appendFile,
 } from "node:fs/promises";
@@ -73,13 +74,14 @@ test("real fork, explicit grant, CLI parity, shutdown, restart, stale sources an
 			: process.platform === "darwin"
 				? "HOME"
 				: "XDG_DATA_HOME";
-	const old = process.env[key],
-		base = await mkdtemp(
-			join(
-				process.platform === "win32" ? old : tmpdir(),
-				"tracefolio-desktop-",
-			),
-		);
+	const old = process.env[key];
+	// macOS temporary paths can start at /var, a symlink to /private/var.
+	// Resolve only the test fixture, never a folder supplied by a user.
+	const temporary = await mkdtemp(
+		join(process.platform === "win32" ? old : tmpdir(), "tracefolio-desktop-"),
+	);
+	const base = await realpath(temporary);
+	t.diagnostic("Temporary directory required canonicalization: " + (temporary !== base));
 	process.env[key] = base;
 	const events = new EventEmitter();
 	const create = () =>
@@ -98,7 +100,9 @@ test("real fork, explicit grant, CLI parity, shutdown, restart, stale sources an
 	const select = () => core.invoke({ op: "select", path });
 	const search = () => core.invoke({ op: "search", query: "timeoutMs" });
 	assert.equal((await search()).kind, "error");
-	assert.equal((await select()).library.generation, 0);
+	const initial = await select();
+	assert.equal(initial.kind, "library", initial.message);
+	assert.equal(initial.library.generation, 0);
 	assert.equal(
 		(await core.invoke({ op: "refresh" })).library.coverage.complete,
 		2,
