@@ -1,62 +1,70 @@
 # Tracefolio
 
-Tracefolio is a document intelligence and change management project for teams. It starts with a practical question: **Which document says this, and where can I check it?**
+Search a folder of local PDFs and see **which file, which physical page, and which passage** supports each result. Tracefolio works without an AI account or a running assistant.
 
-The first release will focus on local search across technical PDFs. Over time, the aim is to help teams review changes, compare versions and give AI assistants access to passages people can verify.
+**Available today:** a command-line tool for text PDFs on Windows, macOS and Linux. The desktop library and PDF viewer are [next on the roadmap](docs/ROADMAP.md). The npm package is private and unpublished.
 
-**Current status · Early development.** The PDF processing code works in the source tree. The command-line interface currently offers `--help` and `--version`. Indexing, search and assistant integration are still in development.
+## Try two manuals with the same filename
 
-## What a search should look like
-
-Suppose two manuals give different values for `timeoutMs`. A search should show both passages and make their sources easy to distinguish.
-
-| Source | PDF page | Passage |
-|---|---:|---|
-| `A/manual.pdf` | 2 | `Ayar: timeoutMs = 30.` |
-| `B/manual.pdf` | 2 | `Ayar: timeoutMs = 90.` |
-
-This example uses the repository’s test PDFs to illustrate the planned search experience. If a file changes, disappears or can no longer be read, Tracefolio should withhold its old passages and tell you that the results are incomplete.
-
-## What works today
-
-- Discover PDFs in one permitted folder and its subfolders, skipping symbolic links and Windows junctions.
-- Read a PDF without modifying it and compute a SHA-256 fingerprint from the bytes read.
-- Extract text with PDF.js, keeping physical page numbers even when a page is blank.
-- Preserve the extracted text and map positions in normalized text back to the original passage.
-
-The reader targets PDFs with a text layer. Scanned pages require OCR, which is outside the first release. Current processing budgets include 32 MiB and 500 pages per document.
-
-## Try it from source
-
-Use npm and Node.js 22.22.1 or later in the 22.x series, or 24.15.0 or later in the 24.x series.
+Use Git, npm and Node.js **22.22.1 or later in 22.x** or **24.15.0 or later in 24.x**. Run these commands in a local directory where you can create a new checkout.
 
 ```sh
 git clone https://github.com/Muhammed-21mustafa/-tracefolio.git tracefolio
 cd tracefolio
 npm ci --ignore-scripts
 npm run build
-node dist/cli/main.js --help
-node dist/cli/main.js --version
+node dist/cli/main.js index "./test/fixtures/trace"
+node dist/cli/main.js search "./test/fixtures/trace" "timeoutMs"
 ```
 
-The CLI and older design notes still use the working name **LocalDoc**. The npm package is private and unpublished.
+The two sample PDFs contain five pages. The search returns three passages:
 
-To see how the project checks the two manuals above, run the isolated tests after building.
+```text
+Verified results shown: 3
+
+[1] A/manual.pdf | PDF page 2
+    😀 Ayar: timeoutMs = 30.
+
+[2] A/manual.pdf | PDF page 3
+    😀 Ayar: timeoutMs = 60.
+
+[3] B/manual.pdf | PDF page 2
+    😀 Ayar: timeoutMs = 90.
+```
+
+The relative paths distinguish the manuals. Open [manual A](test/fixtures/trace/A/manual.pdf) and [manual B](test/fixtures/trace/B/manual.pdf) at page 2 to compare the values. Printed page labels can differ from the physical PDF page.
+
+## Search your own folder
+
+Replace the example path with a folder you trust. Keep quotes around paths and phrases containing spaces.
 
 ```sh
-node --test test/traceability.test.mjs test/same-read.test.mjs
+node dist/cli/main.js index "./Technical Documents"
+node dist/cli/main.js search "./Technical Documents" "HTTP 404"
 ```
 
-These tests check source passages and simulate a file changing between reading and text extraction. For the main test suite, run `npm test`. The SQLite driver evaluation runs separately with `node --test test/sqlite-driver.test.mjs`.
+- **Refresh manually.** Run `index` again after adding, editing, moving or deleting PDFs. Tracefolio scans subfolders, skips links and reuses unchanged complete records after checking the file contents.
+- **Search exact expressions.** Case and accents matter. `timeoutMs` differs from `timeoutms`, and `2.4` differs from `2.40`. Whitespace is normalized within a page. Try a shorter complete term if a phrase spans pages.
+- **Check the status.** Search reads the last published index and verifies source hashes before showing passages. New files and new text require a refresh. Up to five verified page results are shown. Reaching five does not establish the total.
 
-## Where the project is headed
+| Exit | Meaning | What to do |
+|---|---|---|
+| 0 | Completed, possibly with no verified matches | Check spelling, case and the last refresh. |
+| 1 | Operation failed | Read the diagnostic. Check the folder, index and permissions. |
+| 2 | Invalid input | Run `node dist/cli/main.js --help`. |
+| 3 | Incomplete indexing or search | Review the warning. Valid hits may still appear. A partial publication and an unpublished refresh are different outcomes. |
 
-The first milestone is standalone search with page references, followed by access through the Model Context Protocol (MCP). Search should work without an AI model. A connected assistant may send retrieved passages and filenames to its model provider.
+## Privacy and limits
 
-Longer-term goals include opening a document at the matching passage, tracking versions and letting authorized teammates propose, approve and roll back changes to supported source files.
+Indexing and search run locally. Installation may contact npm. The per-user [SQLite index](docs/ARCHITECTURE.md#step-31a--internal-writer) contains extracted text in plaintext. Treat it as sensitive as the PDFs. Removing a PDF does not immediately remove its indexed text. See [security and retention](docs/SECURITY.md).
+
+Image-only pages need OCR, which Tracefolio does not provide. PDF layout can split visible words or change reading order. A completed search describes the indexed text, not every mark visible on a page.
+
+Current processing budgets include 32 MiB and 500 pages per PDF. If a refresh exceeds its 64 MiB preparation allowance, the previous publication is preserved. Try indexing a smaller subfolder as a separate collection.
 
 ## Project resources
 
-- [Development status](docs/STATUS.md) and [product direction](docs/PRODUCT_SCOPE_GAP_ANALYSIS.md)
-- [Architecture](docs/ARCHITECTURE.md) and [security boundaries](docs/SECURITY.md)
-- [Testing](docs/TESTING.md) and [contributing](docs/CONTRIBUTING.md)
+- [Status and validation](docs/STATUS.md) · [Product scope](docs/PRODUCT_SPEC.md) · [Roadmap](docs/ROADMAP.md)
+- [Architecture](docs/ARCHITECTURE.md) · [Testing](docs/TESTING.md) · [Contributing](docs/CONTRIBUTING.md)
+
+The executable is called `tracefolio`. The private package manifest and historical records still use the working name `localdoc-mcp`.

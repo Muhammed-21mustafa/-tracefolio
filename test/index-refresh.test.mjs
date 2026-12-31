@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { copyFile, mkdir, mkdtemp, readFile, realpath, rename, rm, unlink, writeFile } from "node:fs/promises";
+import { copyFile, mkdir, mkdtemp, open, utimes, readFile, realpath, rename, rm, unlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
@@ -137,6 +137,44 @@ test("refresh updates same-size replacements, reuses unchanged text and removes 
   assert.deepEqual(state.index.snapshot().documents.map(doc => doc.relativePath), [B]);
   assert.deepEqual(evidence(state.path, "timeoutMs"), [[B,2,"😀 Ayar: timeoutMs = 90."]]);
 });
+
+for (const persistent of [false, true]) {
+  test(`refresh retries a changing source once (persistent=${persistent})`, async t => {
+    const state = await fixture(t);
+    await refreshIndex(state.index, options);
+    const path = join(state.root, A);
+    const probe = await open(path);
+    const prototype = Object.getPrototypeOf(probe);
+    await probe.close();
+    const original = prototype.read;
+    let attempts = 0;
+    let mutate = false;
+    t.mock.method(prototype, "read", async function (...args) {
+      if (mutate) {
+        mutate = false;
+        await utimes(path, 1, attempts);
+      }
+      return original.apply(this, args);
+    });
+    const result = await refreshIndex(state.index, { ...options, async read(root, candidate) {
+      if (candidate.relativePath === A) {
+        attempts++;
+        if (attempts === 2) await editA(root);
+        mutate = persistent || attempts === 1;
+      }
+      return readPdfCandidate(root, candidate);
+    } });
+    assert.equal(attempts, 2);
+    assert.equal(result.published, true);
+    assert.equal(result.unchanged, 1);
+    const [a] = state.index.snapshot().documents;
+    assert.equal(a.reason, persistent ? "source_changed" : null);
+    assert.equal(result.status, persistent ? "incomplete" : "ok");
+    assert.deepEqual(evidence(state.path, "30"), []);
+    assert.deepEqual(evidence(state.path, "40"), persistent ? [] : [[A,2,"😀 Ayar: timeoutMs = 40."]]);
+    assert.equal(a.digest, persistent ? null : (await readPdfCandidate(state.root, a)).contentDigest);
+  });
+}
 
 for (const kind of ["EACCES", "EPERM", "ENOENT", "encrypted"]) {
   test(`${kind} replacement publishes failure coverage and drops A's old FTS and pages`, async t => {

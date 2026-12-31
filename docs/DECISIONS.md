@@ -59,3 +59,9 @@ The private package is `localdoc-mcp`. Public package naming, licensing and firs
 The [experiment](STEP_03_01C_EXTRACTION_ACCURACY_EXPERIMENT.md) recovered 7/10 broken real expressions but damaged 6/12 designed negative controls. Identical gap geometry can represent opposite author intent. Keep the prototype isolated. Revisit only with new evidence across unrelated books and reliable source alignment.
 
 Retain **64 MiB (67,108,864 bytes) per refresh** as the provisional MVP preparation policy. The caller still supplies `preparationBytes` explicitly. No default was added to storage or refresh. The [real sets](STEP_03_01C_REAL_PDF_VALIDATION.md) passed 6/6 probes. The [synthetic 1,600-page set](STEP_03_01C_PERFORMANCE.md) needed 76.35 MiB and exceeded the allowance 3/3 times. 128 MiB was experimental only. The allowance measures staged records, strings and mapping spans. It cannot cap process memory or guarantee a collection size. Preserve the previous publication on overflow and report the unsuccessful refresh. Keep 500 physical pages per PDF as a separate processing budget. Neither budget determines PDF validity.
+
+## D7 · Desktop before assistant integration · 2026-12-21
+
+**Product direction.** Make the local library useful without a terminal or AI account. Phase 04 covers the desktop library and search. Phase 05 adds verified page navigation and highlighting where reliable. Phase 06 retains P5 as an optional integration. The [roadmap](ROADMAP.md) supersedes the earlier assistant-first sequence.
+
+Keep one active root per operation and share the existing indexing, evidence and read-only search behavior across clients. An authorized local folder is not an automatic grant to an external assistant. Electron, React and TypeScript are candidates for a feasibility check. Framework selection, dependency changes, package naming, publication and team access remain separate decisions.

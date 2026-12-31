@@ -1,11 +1,74 @@
-# Status · 2026-12-18
+# Tracefolio status · 2026-12-31
+
+## Semantic discovery · Local E5 preview
+
+- Transformers.js 4.4.0 in desktop only. Quantized multilingual E5-small runs locally on demand. Exact and Flexible remain available without the optional model files. No persistent vector index, hybrid retrieval or answer generation.
+- Six constructed PDF topics, five Turkish questions and one English question. First-ranked source, physical page and excerpt correct for 6/6. First query 3349 ms, subsequent queries 682–839 ms. Irrelevant lower-ranked suggestions observed. No personal documents used.
+- Separate offline integration test passed including stale source and missing model cases. Desktop core 8/8, build and type checks passed. Native UI, large collections and cross-platform semantic inference remain unverified. The limits and setup are in desktop/README.md.
+
+## Semantic discovery · Local source passages
+
+- Find & Verify commit f1afcb3 passed all 25 jobs in Actions run 52966627718 after resolving the temporary desktop test directory. Production folder checks are unchanged.
+- The subsequent local desktop work groups verified page text into passages of up to 600 UTF-16 units. Source can expand a long hit to show the matching passage and up to one neighbour on either side, on the same physical page. No embeddings, model downloads, generated answers or persistent passage index yet.
+- Windows desktop core 8/8, search 43 passed and one POSIX skip. Type checks and build passed. Lint reported 32 informational diagnostics. Application Control blocked the Electron executable, so the new button still needs a native UI check. These changes have not run in CI.
+
+## Find & Verify · Index refresh reliability
+
+- Refresh reopens a source once when the reader reports source_changed. Both attempts use the same root and file checks. Persistent instability removes stale evidence. Search and viewer reads are unchanged.
+- A local Windows refresh recovered all 36 previously failed PDFs on the first attempt. Reopening the index confirmed 155 complete documents and 3,932 physical pages. The original source of instability remains unknown. Two controlled tests exercised the retry and persistent failure.
+- Desktop 6/6. Root 106 passed, two Windows symlink setup failures (EPERM), one skipped. Build and type checks passed. Lint reported 32 informational diagnostics.
+
+## Find & Verify · Windows development build
+
+- Library and search can open real PDF pages. The Node core checks the source digest before rendering with PDF.js. The PDF highlights matching text blocks in yellow for context. Search excerpts highlight just the query. The Source tab preserves exact UTF-16 evidence. The last selected folder can be restored with OS encryption and a folder identity check.
+- Desktop offers exact and flexible matching, case-sensitive file and folder filters, and continuation across bounded batches. BM25 ranking is local to a candidate window. CLI behavior and schema are unchanged.
+- Electron with controlled picker responses verified fixture navigation, highlighting and restart. The hash-matched Open Data Structures Java PDF (334 pages) opened at physical page 35 and scrolled to the table caption. Independent text scan for “the” found 304 pages. All 304 unique pages returned over 62 core requests, including intermediate budget warnings. No personal collection was tested.
+- Library exposes indexing issues by document. A partial search can link back to these issues. Search separates coverage warnings from pagination.
+- Windows local sample, five copies of the same 334-page Open Data Structures book, 1,670 pages total. Indexing took 7.27 s. Median first-batch core times over five runs including opening the index, excluding UI and rendering, were 304 ms for “the”, 452 ms for the table caption on page 35 and 374 ms for an absent token. Repeated content limits generalization.
+- Added desktop build and core tests to the verify matrix. Native Electron UI checks remain separate.
+- Desktop tests 6/6, builds and type checks passed. Root suite 104 passed, 2 Windows symlink setup EPERM failures and 1 skip. Windows Application Control blocked Biome. macOS/Linux desktop, packaged installation and broad accuracy are unverified. Semantic discovery has not started.
+
+## Change impact · Local desktop preview
+
+- In Library, select two indexed PDFs in version order. Compare possible sentence changes and inspect other documents retaining the exact normalized old wording. Evidence includes the physical page, excerpt, UTF-16 range and source hash. Review decisions are temporary. No automatic edits or semantic contradiction detection.
+- Windows desktop tests passed 3/3. Electron with a controlled folder picker found the old policy wording in a third fixture on page 2. Reversing versions removed that hit. Empty pages limited coverage. No personal documents tested.
+- Root tests passed 104/107 with two Windows symlink creation EPERM failures and one skip. Other platforms and real-world accuracy remain unverified.
+
+## Phase 04.2 · Library · Windows verification
+
+- Library lists the selected folder's last published documents, relative subfolders, page counts and status in batches of 50. Reselect the folder after restart. Refresh to incorporate filesystem changes.
+- Desktop tests passed 2/2 including denied access before selection, restart, same-name PDFs and a failed document. A separate Electron UI exercise with a controlled picker response and isolated profile checked 50 valid fixture copies plus one invalid PDF, pagination and return to Search. No personal data used.
+- Root tests passed 104/107, two Windows symlink creation EPERM failures, one skip. Desktop lint has warnings. No macOS or Linux desktop run. Next proposed work is scoped search (04.3).
+
+## Phase 04.1 · Desktop foundation · Windows verification
+
+- [Development desktop](../desktop/README.md) uses Electron 45.8.2 and an independent Node 22.22.1 process. The CLI backend, schema and prototypes are unchanged. No distribution build.
+- Windows x64 native folder picker, two repository fixtures, five pages. Initial indexing completed both PDFs. The GUI and CLI returned identical timeoutMs excerpts for A/manual.pdf pages 2 and 3 and B/manual.pdf page 2. Lowercase timeoutms returned no matches. Restart and reselect reused the publication. Normal shutdown and the disconnected-core notification were observed.
+- Desktop build, typecheck and two automated tests passed. The separate Windows GUI exercise used a temporary automation harness. Root tests passed 104 of 107 with two symlink creation EPERM failures and one POSIX-only skip. Desktop macOS/Linux, packaging and personal UAT remain unverified. No PDF rendering. Awaiting review before 04.2.
+
+## Phase 03.3 · Product preparation
+
+The CLI on `main` at `cd974e8` is the working baseline. UAT-A is functionally closed. [Desktop search](ROADMAP.md#phase-04-delivery-plan) is next, before the viewer and optional MCP. Desktop development began in 04.1 after this baseline. See the [feasibility checks](ARCHITECTURE.md#desktop-feasibility).
+
+- **README check.** A temporary Windows copy of the required source files used the locked packages from the offline npm cache. Build and version passed. Two sample PDFs produced five pages and three verified `timeoutMs` results. Refresh reported two unchanged documents. The lowercase `timeoutms` returned no matches.
+- **CI gap.** The [feature run](https://github.com/Muhammed-21mustafa/-tracefolio/actions/runs/50782752924) passed 25/25 jobs. The [main run](https://github.com/Muhammed-21mustafa/-tracefolio/actions/runs/50785092807) on the same commit concluded with failure. It passed 23/25 jobs (12 SQLite, 10 application, 1 package). GitHub cancelled the macOS ARM64 application jobs for [22.x](https://github.com/Muhammed-21mustafa/-tracefolio/actions/runs/50785092807/job/156721236963) and [24.x](https://github.com/Muhammed-21mustafa/-tracefolio/actions/runs/50785092807/job/156721236991) before any step ran. Annotations cite hosted runner capacity. No test failed in that run. The two main jobs remain unverified.
+
+### UAT-A · CLI evidence at cd974e8
+
+- Windows x64, Node 22.22.1, SQLite 3.51.2. A private collection of 44 PDFs and 1,890 physical pages was tested with isolated indexes. No personal PDFs, queries or indexes are included in this record.
+- Before the fix, 23/24 positive queries returned a correct hit and 25/30 searches were incomplete. The revised retrieval and [filter regressions](../test/index-search.test.mjs) separate scan, matching and evidence budgets. Unrelated pages no longer consume filtered scope. Duplicate candidate rows in the 30-query measurement fell from 428 to zero.
+- Final set: 24/24 positives, 6/6 negatives, 47/47 displayed results verified against source hashes, physical pages, excerpts and UTF-16 ranges. Zero incomplete responses across five rounds. The reference scan reused the exact matcher, so it checks retrieval coverage rather than independent grammar correctness.
+- Five CLI rounds (150 searches) measured 695.08 ms median and 917.63 ms P95. Secure index opening dominated the separate timing sample. An earlier comparison series stopped during round four. No repeatable speedup is claimed.
+- Local full suite: 104 passed, two Windows symlink setup failures (EPERM), one POSIX skip. With temporary links prepared separately, the discovery and security suites passed 15/15 as an ordinary user. Typecheck, lint, build and package checks passed.
+
+## Earlier milestones
 
 ## Step 3.2 · Standalone PDF CLI · complete on main
 
 - `tracefolio index` and `tracefolio search` reached `main` by fast-forward through `6f47230` and `5a736cd`. The CLI supplies the 64 MiB preparation budget and opens the published index read-only for search.
 - [First CI attempt](https://github.com/Muhammed-21mustafa/-tracefolio/actions/runs/50169020330/attempts/1) on `6f47230` passed 23/25 jobs. All 12 application jobs passed, including CLI integration and shared tarball installation on Windows, Ubuntu and macOS. Packaging passed 1/1. Isolated SQLite checks passed 10/12. GitHub cancelled both macOS Node 22 jobs before execution due to runner capacity.
 - [Second attempt](https://github.com/Muhammed-21mustafa/-tracefolio/actions/runs/50169020330/attempts/2) retried only those two SQLite jobs. Node 22.22.1 passed. GitHub cancelled [Node 22.x](https://github.com/Muhammed-21mustafa/-tracefolio/actions/runs/50169020330/job/154728406104) again before any steps ran because no hosted macOS ARM64 runner was available. Across both attempts, 24/25 targets passed. No test failed. The workflow concluded with `failure` and one target remains unverified.
-- The research commit `5a736cd` carried `[skip ci]`, so the fast-forward did not start a new hosted run. The macOS ARM64 Node 22.x isolated SQLite check remains open.
+- The research commit `5a736cd` carried `[skip ci]`, so the fast-forward did not start a new hosted run. That run left the macOS ARM64 Node 22.x isolated SQLite check open. Both later runs at `cd974e8` passed that SQLite target.
 - On Windows x64 with Node 22.22.1, post-merge typecheck, lint, build and clean tarball checks passed. `npm test` passed 96 tests with zero failures and one POSIX-only skip. Symlink and junction checks passed. Two PDFs indexed five pages, both were unchanged on refresh and `timeoutMs` returned three verified excerpts.
 
 ## Step 3.1c · closed by owner approval

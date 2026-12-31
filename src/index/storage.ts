@@ -157,11 +157,11 @@ function storage(db: DatabaseSync, root: string) {
     // after all (negative) BM25 scores, including Unicode fallback matches.
     *scanCandidates(expected: number, phrase: string | null, literal: string,
       name: string | null, documentId: string | null, maxRows: number,
-      excluded: readonly number[] = []) {
+      excluded: readonly number[] = [], window?: { after: number; folder: string }) {
       db.exec("BEGIN");
       try {
         if (published().generation !== expected) throw new Error("Index changed during search. Retry the query.");
-        const scoped = name !== null || documentId !== null;
+        const scoped = !!window || name !== null || documentId !== null;
         const projection = `
           SELECT p.page_id, p.physical_page, d.relative_path,
             length(CAST(p.search_text AS BLOB)) AS bytes,
@@ -177,7 +177,7 @@ function storage(db: DatabaseSync, root: string) {
               SELECT bm25(page_fts) FROM page_fts
               WHERE rowid=p.page_id AND page_fts MATCH ?
             ), 0) ELSE 0 END AS score
-            FROM documents d CROSS JOIN pages p ON p.document_id=d.document_id
+            ${window ? "FROM pages p " + docs : "FROM documents d CROSS JOIN pages p ON p.document_id=d.document_id"}
             WHERE ${eligible}`;
           params.push(literal, phrase);
           if (documentId !== null) {
@@ -188,7 +188,15 @@ function storage(db: DatabaseSync, root: string) {
             sql += " AND instr(d.document, ?) > 0";
             params.push(name);
           }
-          sql += " ORDER BY d.relative_path, p.physical_page";
+          if (window) {
+            sql += " AND p.page_id > ?";
+            params.push(window.after);
+            if (window.folder) {
+              sql += " AND instr('/' || d.relative_path, ?) > 0";
+              params.push("/" + window.folder + "/");
+            }
+            sql += " ORDER BY p.page_id";
+          } else sql += " ORDER BY d.relative_path, p.physical_page";
         } else if (phrase !== null) {
           sql = `${projection} bm25(page_fts) AS score
             FROM page_fts CROSS JOIN pages p ON p.page_id=page_fts.rowid
@@ -356,7 +364,11 @@ async function checkRollbackHeader(path: string) {
   if (header[18] !== 1 || header[19] !== 1) throw unavailableIndex();
 }
 
-export async function openRootIndexReadOnly(allowedRoot: string): Promise<IndexReader> {
+export async function openRootIndexReadOnly(allowedRoot: string): Promise<IndexReader & {
+  viewerDocument(id: string): DocumentState;
+  reviewPages(id: string): { pageId: number; text: boolean }[];
+  listDocuments(offset: number, issuesOnly?: boolean): Pick<DocumentState, "documentId" | "relativePath" | "status" | "pageCount" | "reason">[];
+}> {
   const { root, app, path } = await indexLocation(allowedRoot);
   await checkExistingStore(path, root, app);
   await checkRollbackHeader(path);
@@ -380,8 +392,30 @@ export async function openRootIndexReadOnly(allowedRoot: string): Promise<IndexR
       throw Object.assign(new Error("Index has not been published. Refresh it first."), { code: "INDEX_UNPUBLISHED" });
     }
     db.exec("COMMIT");
+    const reader = db;
     const { searchMetadata, scanCandidates, evidencePage, verifyGeneration, close } = storage(db, root);
-    return { root, searchMetadata, scanCandidates, evidencePage, verifyGeneration, close };
+    return {
+      root, searchMetadata, scanCandidates, evidencePage, verifyGeneration, close,
+      viewerDocument(id) {
+        const row = reader.prepare("SELECT * FROM documents WHERE document_id=?").get(id);
+        if (!row) throw corruptIndex();
+        return documentState(row);
+      },
+      reviewPages(id) {
+        const rows = reader.prepare("SELECT page_id, status FROM pages WHERE document_id=? ORDER BY physical_page LIMIT 501").all(id);
+        return rows.map(({ page_id, status }) => {
+          if (typeof page_id !== "number" || !Number.isSafeInteger(page_id)) throw corruptIndex();
+          return { pageId: page_id, text: status === "text" };
+        });
+      },
+      listDocuments(offset, issuesOnly = false) {
+        if (!Number.isSafeInteger(offset) || offset < 0) throw new RangeError("Invalid document offset");
+        const scope = issuesOnly ? " WHERE status IN ('failed','partial')" : "";
+        return reader.prepare("SELECT * FROM documents" + scope + " ORDER BY relative_path LIMIT 50 OFFSET ?")
+          .all(offset).map(documentState).map(({ documentId, relativePath, status, pageCount, reason }) =>
+            ({ documentId, relativePath, status, pageCount, reason }));
+      },
+    };
   } catch (error) {
     db?.close();
     if (error instanceof Error && "code" in error && error.code === "ERR_SQLITE_ERROR"

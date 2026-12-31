@@ -70,6 +70,10 @@ jobs:
       - run: npm run typecheck
       - run: npm run lint
       - run: npm test
+      - name: Check desktop build, core and PDF rendering
+        run: |
+          npm ci --prefix desktop --ignore-scripts
+          npm test --prefix desktop
       - uses: actions/download-artifact@v5
         with:
           name: cli
