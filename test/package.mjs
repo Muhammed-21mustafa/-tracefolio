@@ -16,7 +16,7 @@ const expected = ["README.md", "package.json", ...[
   "cli/main", "cli/args", "cli/output", "cli/search-command", "cli/index-command",
   "files/discovery", "files/read-pdf", "pdf/extract-text", "pdf/normalize-text",
   "index/location", "index/refresh", "index/security", "index/storage",
-  "search/exact-match", "search/search",
+  "search/exact-match", "search/passages", "search/search",
 ].map(name => `dist/${name}.js`)].sort();
 
 function runNpm(cwd, ...args) {
