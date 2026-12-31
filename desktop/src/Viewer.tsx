@@ -29,7 +29,7 @@ export function Viewer({ id, generation, hit }: { id: string; generation: number
 			<input aria-label="Physical page" type="number" min="1" max={count || page} key={page} defaultValue={page} disabled={!count} onKeyDown={e => { if (e.key === "Enter") e.currentTarget.blur() }} onBlur={e => { jump(e.target.valueAsNumber); e.target.value = String(page) }} />
 			<span>/ {count || "…"}</span>
 			<button type="button" aria-label="Next page" disabled={page >= count} onClick={() => jump(page + 1)}><ChevronRight /></button>
-			{hit && page !== hit.page && <button type="button" onClick={() => jump(hit.page)}>Match</button>}
+			{hit && page !== hit.page && <button type="button" onClick={() => jump(hit.page)}>{hit.semantic ? "Passage" : "Match"}</button>}
 			<button type="button" className="push" aria-label="Zoom out" disabled={zoom <= 50} onClick={() => setZoom(zoom - 25)}><Minus /></button>
 			<button type="button" onClick={() => setZoom(100)} title="Fit width">{zoom}%</button>
 			<button type="button" aria-label="Zoom in" disabled={zoom >= 300} onClick={() => setZoom(zoom + 25)}><Plus /></button>
@@ -43,7 +43,7 @@ export function Viewer({ id, generation, hit }: { id: string; generation: number
 		</div>
 		{state?.kind === "page" && hit && hit.page === page && !state.marked && (
 			<div className="match-strip">
-				<small>Exact position unavailable · Source excerpt</small>
+				<small>{hit.semantic ? "Related passage" : "Exact position unavailable · Source excerpt"}</small>
 				<bdi>
 					{hit.excerpt.slice(Math.max(0, hit.match.start - hit.context.start - 38), hit.match.start - hit.context.start)}
 					<mark>{hit.excerpt.slice(hit.match.start - hit.context.start, hit.match.end - hit.context.start)}</mark>
@@ -51,6 +51,6 @@ export function Viewer({ id, generation, hit }: { id: string; generation: number
 				</bdi>
 			</div>
 		)}
-		{state?.kind === "page" && <div className="footnote"><ShieldCheck />Source verified{state.marked && " · Matching text block highlighted"}</div>}
+		{state?.kind === "page" && <div className="footnote"><ShieldCheck />Source verified{state.marked && (hit?.semantic ? " · Related passage highlighted" : " · Matching text block highlighted")}</div>}
 	</>
 }

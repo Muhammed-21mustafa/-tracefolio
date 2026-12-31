@@ -2,6 +2,7 @@ import { readPdfCandidate, readSource, rootIdentity, verifyRoot } from "../files
 import type { IndexReader } from "../index/storage.js";
 import { mapSearchRange, normalizeText } from "../pdf/normalize-text.js";
 import { exactMatch, type TextRange } from "./exact-match.js";
+import { type Passage, surroundingPassages } from "./passages.js";
 
 const EXCERPT_UNITS = 600;
 // Per-pass SQLite row ceiling. Charge both passes for UTF-8 bytes scanned,
@@ -28,6 +29,7 @@ interface Hit {
   match: TextRange;
   context: TextRange;
   excerpt: string;
+  passages?: Passage[];
   rank: number;
 }
 
@@ -194,6 +196,8 @@ export async function searchIndex(
         documentId: row.documentId, document: row.document, relativePath: row.relativePath,
         digest: row.digest, page: row.page, rank: hits.length + 1, match, context,
         excerpt: row.displayText.slice(context.start, context.end),
+        ...(window && row.displayText.length > EXCERPT_UNITS
+          ? { passages: surroundingPassages(row, row.displayText, match) } : {}),
       });
       if (hits.length === query.limit) {
         if (window) window.pending = ranked.slice(position + 1);

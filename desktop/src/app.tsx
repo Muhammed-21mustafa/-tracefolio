@@ -38,6 +38,7 @@ const warnings = {
 };
 const name = (s: string) => s.replace(/[\p{Cc}\p{Bidi_Control}]/gu, "�");
 function Quote({ hit: h, short = false }: { hit: Hit; short?: boolean }) {
+	if (h.semantic) return <bdi>{short && h.excerpt.length > 210 ? h.excerpt.slice(0, 210) + "…" : h.excerpt}</bdi>;
 	const a = h.match.start - h.context.start,
 		b = h.match.end - h.context.start;
 	return (
@@ -50,11 +51,12 @@ function Quote({ hit: h, short = false }: { hit: Hit; short?: boolean }) {
 }
 function Evidence({ hit: h, generation }: { hit: Hit; generation: number }) {
 	const [pdf, open] = useState(true);
+	const [expanded, expand] = useState(false);
 	const [details, set] = useState(false);
 	const rows = [
 		["Document", name(h.relativePath)],
 		["Physical PDF page", h.page],
-		["Match · UTF-16", "[" + h.match.start + ", " + h.match.end + ")"],
+		[h.semantic ? "Passage · UTF-16" : "Match · UTF-16", "[" + h.match.start + ", " + h.match.end + ")"],
 		["Excerpt · UTF-16", "[" + h.context.start + ", " + h.context.end + ")"],
 		["Source SHA-256", h.digest],
 	];
@@ -63,7 +65,7 @@ function Evidence({ hit: h, generation }: { hit: Hit; generation: number }) {
 			<div className="bar">
 				<Pdf />
 				<strong>{name(h.document)}</strong>
-				<small className="push">Match · p. {h.page}</small>
+				<small className="push">{h.semantic ? "Related passage" : "Match"} · p. {h.page}</small>
 			</div>
 			<div className="tools"><button type="button" aria-pressed={pdf} onClick={() => open(true)}>PDF</button>
 				<button
@@ -95,9 +97,20 @@ function Evidence({ hit: h, generation }: { hit: Hit; generation: number }) {
 						</div>
 						<h2>{name(h.document)}</h2>
 						<div className="path">{name(h.relativePath)}</div>
-						<blockquote>
-							<Quote hit={h} />
-						</blockquote>
+						{h.passages && (
+							<button type="button" className="context-toggle" aria-expanded={expanded}
+								onClick={() => expand(!expanded)}>
+								{expanded ? "Show short excerpt" : "Read surrounding passages"}
+							</button>
+						)}
+						{expanded && h.passages ? h.passages.map(part => (
+							<div key={part.start}>
+								<small>Page {part.page} · UTF-16 [{part.start}, {part.end})</small>
+								<blockquote>{part.start <= h.match.start && h.match.end <= part.end
+									? <Quote hit={{ ...h, excerpt: part.text, context: part }} />
+									: <bdi>{part.text}</bdi>}</blockquote>
+							</div>
+						)) : <blockquote><Quote hit={h} /></blockquote>}
 					</section>
 				)}
 			</div>
@@ -255,7 +268,9 @@ function describe(reason: string) {
 	return reasons[reason] ?? name(reason).replaceAll("_", " ") + " · Check the file and refresh.";
 }
 function App() {
-	const [flex, flexible] = useState(true), [file, filename] = useState(""), [folder, directory] = useState(""), [more, hasMore] = useState(false);
+	const [mode, setMode] = useState("flex");
+	const semantic = mode === "semantic", flex = mode === "flex";
+	const [file, filename] = useState(""), [folder, directory] = useState(""), [more, hasMore] = useState(false);
 	const [temporary, temp] = useState(false);
 	useEffect(() => {
 		let current = true;
@@ -334,7 +349,7 @@ function App() {
 				choose: "Choosing folder",
 				list: "Loading library",
 				refresh: "Indexing PDFs",
-				search: "Verifying matches",
+				search: semantic ? "Comparing passages locally…" : "Verifying matches",
 			}[op],
 		);
 		error("");
@@ -365,7 +380,7 @@ function App() {
 			let reply: Response = await (op === "list"
 				? window.tracefolio.list(offset, issuesOnly)
 				: op === "search"
-					? window.tracefolio.find({ query: q, flexible: flex, folder: folder.trim().replaceAll("\\", "/").replace(/\/+$/, ""), name: file.trim() })
+					? window.tracefolio.find({ query: q, flexible: flex, ...(semantic ? { semantic: true as const } : {}), folder: folder.trim().replaceAll("\\", "/").replace(/\/+$/, ""), name: file.trim() })
 					: window.tracefolio[op]());
 			if (reply.kind === "cancel") return;
 			if (op === "choose") {
@@ -653,7 +668,7 @@ function App() {
 								aria-label="Search documents"
 								disabled={!ready || !!busy}
 								value={q}
-								placeholder="Search your documents"
+								placeholder={semantic ? "Describe a topic or ask a question" : "Search your documents"}
 								maxLength={512}
 								onChange={(e) => {
 									type(e.target.value);
@@ -681,7 +696,7 @@ function App() {
 							</button>
 						</form>
 						<div className="filters">
-							<select disabled={!!busy} aria-label="Search mode" value={flex ? "flex" : "exact"} onChange={e => { flexible(e.target.value === "flex"); results(undefined) }}><option value="flex">Flexible</option><option value="exact">Exact</option></select>
+							<select disabled={!!busy} aria-label="Search mode" value={mode} onChange={e => { setMode(e.target.value); error(""); results(undefined) }}><option value="flex">Flexible</option><option value="exact">Exact</option><option value="semantic">Semantic</option></select>
 							<input disabled={!!busy} aria-label="Folder filter" placeholder="Folder" title="Folder name or relative subfolder path, case-sensitive" maxLength={512} value={folder} onChange={e => { directory(e.target.value); results(undefined) }} />
 							<input disabled={!!busy} aria-label="File name filter" placeholder="File name" title="Part of a file name, case-sensitive" maxLength={255} value={file} onChange={e => { filename(e.target.value); results(undefined) }} />
 						</div><div className="scroll content">
@@ -715,14 +730,14 @@ function App() {
 												? "Build a local index to search your PDFs."
 												: incomplete
 													? summary
-													: flex ? "Search without matching case. Spaces can match hyphens between letters." : "Enter a case-sensitive phrase and press Enter."}
+													: semantic ? "Find related passages by meaning. The first local search can take longer." : flex ? "Search without matching case. Spaces can match hyphens between letters." : "Enter a case-sensitive phrase and press Enter."}
 									</p>
 									{!ready && action}
 								</div>
 							) : (
 								<>
 									<div className="summary" aria-live="polite">
-										{result.status === "no_matches"
+										{semantic ? result.hits.length + (result.hits.length === 1 ? " suggested page" : " suggested pages") : result.status === "no_matches"
 											? "No verified matches"
 											: result.hits.length +
 											" verified " +
@@ -731,6 +746,7 @@ function App() {
 											<strong>Incomplete</strong>
 										)}
 									</div>
+									{semantic && <div className="notice">Up to 5 pages ranked by meaning. Sources are verified, relevance is estimated. Unrelated results are possible.</div>}
 									{result.warnings.map((w) => (
 										<div className="notice" key={w}>
 											{w === "partial_index" && lib ? (
@@ -739,7 +755,7 @@ function App() {
 													{" "}{lib.coverage.failed} failed · {lib.coverage.partial} partial.
 													<button type="button" onClick={() => { browse(true); void run("list", 0, true); }}>Review issues →</button>
 												</>
-											) : warnings[w]}
+											) : semantic && w === "search_budget" ? "Comparison stopped at 32 documents, 512 text pages or 256 passages. Narrow the folder or file filter." : warnings[w]}
 										</div>
 									))}
 									{more && !result.hits.length && (

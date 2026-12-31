@@ -1,6 +1,7 @@
 import type { searchIndex } from "../../src/search/search";
-export type Results = Awaited<ReturnType<typeof searchIndex>>;
-export type Hit = Results["hits"][number];
+type SearchResults = Awaited<ReturnType<typeof searchIndex>>;
+export type Hit = SearchResults["hits"][number] & { semantic?: true };
+export type Results = Omit<SearchResults, "hits"> & { hits: Hit[] };
 import type { openRootIndexReadOnly } from "../../src/index/storage";
 export type Library = {
 	rows?: ReturnType<
@@ -20,7 +21,7 @@ export type ReviewRequest = {
 	updated: string;
 	generation: number;
 };
-export type Find = { query: string; name: string; folder: string; flexible: boolean };
+export type Find = { query: string; name: string; folder: string; flexible: boolean; semantic?: true };
 export type Page = { id: string; generation: number; page: number; start: number; end: number };
 export type Request =
 	| { op: "page"; value: Page }
@@ -69,7 +70,7 @@ export function validArgs(op: string, args: unknown[]): boolean {
 	if (op === "page" || op === "find") {
 		const v = args[0] as Record<string, unknown>;
 		if (args.length !== 1 || !v || typeof v !== "object") return false;
-		if (op === "find") return Object.keys(v).length === 4 && typeof v.flexible === "boolean" && validArgs("search", [v.query]) && [v.name, v.folder].every(s => typeof s === "string" && s.length <= 512 && !s.includes("\0"));
+		if (op === "find") return ("semantic" in v ? v.semantic === true && Object.keys(v).length === 5 : Object.keys(v).length === 4) && typeof v.flexible === "boolean" && validArgs("search", [v.query]) && [v.name, v.folder].every(s => typeof s === "string" && s.length <= 512 && !s.includes("\0"));
 		const { id, generation, page, start, end } = v;
 		return Object.keys(v).length === 5 && typeof id === "string" && /^[a-f0-9]{64}$/.test(id) && [generation, page, start, end].every(Number.isSafeInteger) && Number(generation) > 0 && Number(page) > 0 && Number(page) <= 500 && Number(start) >= 0 && Number(end) >= Number(start) && Number(end) <= 250000 && Number(end) - Number(start) <= 600;
 	}

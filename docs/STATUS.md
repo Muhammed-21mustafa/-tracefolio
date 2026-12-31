@@ -1,4 +1,16 @@
-# Tracefolio status · 2026-12-30
+# Tracefolio status · 2026-12-31
+
+## Semantic discovery · Local E5 preview
+
+- Transformers.js 4.4.0 in desktop only. Quantized multilingual E5-small runs locally on demand. Exact and Flexible remain available without the optional model files. No persistent vector index, hybrid retrieval or answer generation.
+- Six constructed PDF topics, five Turkish questions and one English question. First-ranked source, physical page and excerpt correct for 6/6. First query 3349 ms, subsequent queries 682–839 ms. Irrelevant lower-ranked suggestions observed. No personal documents used.
+- Separate offline integration test passed including stale source and missing model cases. Desktop core 8/8, build and type checks passed. Native UI, large collections and cross-platform semantic inference remain unverified. The limits and setup are in desktop/README.md.
+
+## Semantic discovery · Local source passages
+
+- Find & Verify commit f1afcb3 passed all 25 jobs in Actions run 52966627718 after resolving the temporary desktop test directory. Production folder checks are unchanged.
+- The subsequent local desktop work groups verified page text into passages of up to 600 UTF-16 units. Source can expand a long hit to show the matching passage and up to one neighbour on either side, on the same physical page. No embeddings, model downloads, generated answers or persistent passage index yet.
+- Windows desktop core 8/8, search 43 passed and one POSIX skip. Type checks and build passed. Lint reported 32 informational diagnostics. Application Control blocked the Electron executable, so the new button still needs a native UI check. These changes have not run in CI.
 
 ## Find & Verify · Index refresh reliability
 

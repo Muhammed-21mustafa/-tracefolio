@@ -15,7 +15,27 @@ import { fileURLToPath } from "node:url";
 import { execFileSync } from "node:child_process";
 import { once } from "node:events";
 import { EventEmitter } from "node:events";
+import { pagePassages, surroundingPassages } from "../../dist/search/passages.js";
 import protocol from "../dist/protocol.cjs";
+
+test("page passages preserve source text, Unicode and matches across boundaries", () => {
+	const source = { documentId: "doc", page: 15, digest: "abc" };
+	const prefix = "Bir cümle. ".repeat(33) + "\n\n";
+	const text = prefix + "x".repeat(599) + "😀" + "e\u0301".repeat(900);
+	const parts = [...pagePassages(source, text)];
+	assert.equal(parts[0].text, prefix);
+	assert.equal(parts.map(p => p.text).join(""), text);
+	for (const p of parts) {
+		assert.ok(p.text.length <= 600 && p.text.isWellFormed());
+		assert.equal(p.text, text.slice(p.start, p.end));
+		assert.ok(!p.text.startsWith("\u0301"));
+	}
+	const match = { start: prefix.length + 595, end: prefix.length + 603 };
+	const around = surroundingPassages(source, text, match);
+	assert.equal(around.length, 3);
+	assert.ok(around[1].start <= match.start && around[1].end >= match.end);
+	assert.deepEqual([...pagePassages(source, "")], []);
+});
 import controller from "../dist/controller.cjs";
 const { validArgs, validRequest, validSender, address } = protocol;
 const entry = fileURLToPath(new URL("../dist/core.mjs", import.meta.url));
@@ -29,6 +49,10 @@ test("deny foreign frames, unknown channels and renderer-supplied paths", () => 
 	])
 		assert.equal(validSender(...input), false);
 	assert.ok(validArgs("search", ["timeoutMs"]));
+	const find = {query:"memory", flexible:false, folder:"", name:"", semantic:true};
+	assert.ok(validArgs("find", [find]));
+	assert.equal(validArgs("find", [{...find,semantic:"yes"}]),false);
+	assert.equal(validArgs("find", [{...find,model:"remote"}]),false);
 	assert.ok(validArgs("choose", []));
 	assert.equal(validArgs("page", [{ id: "../other", generation: 1, page: 1, start: 0, end: 1 }]), false);
 	assert.equal(validArgs("find", [{ query: "C", name: "", folder: "", flexible: true, path: "other" }]), false);
@@ -320,6 +344,28 @@ test("real fork, explicit grant, CLI parity, shutdown, restart, stale sources an
 				assert.ok(r.png === whole.png, "a partial match must highlight the full text block");
 			}
 		}
+	});
+	await t.test("desktop context uses verified physical page text and rejects stale PDFs", async () => {
+		const file = join(path, "passages.pdf");
+		await cp(new URL("../../test/fixtures/pdf/search-terms.pdf", import.meta.url), file);
+		await core.invoke({ op: "refresh" });
+		const result = await find("anchor", true, "", "passages");
+		assert.equal(result.results.hits.length, 1);
+		const [h] = result.results.hits;
+		const text = "x".repeat(340) + " anchor " + "y".repeat(340);
+		assert.equal(h.page, 15);
+		assert.equal(h.excerpt.length, 600);
+		assert.equal(h.passages.map(p => p.text).join(""), text);
+		for (const part of h.passages) {
+			assert.equal(part.page, 15);
+			assert.equal(part.documentId, h.documentId);
+			assert.equal(part.digest, h.digest);
+			assert.equal(part.text, text.slice(part.start, part.end));
+		}
+		await appendFile(file, " ");
+		const staleResult = await find("anchor", true, "", "passages");
+		assert.deepEqual(staleResult.results.hits, []);
+		assert.ok(staleResult.results.warnings.includes("unverified_source"));
 	});
 	const dead = once(events, "lost");
 	process.kill(core.pid);

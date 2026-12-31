@@ -1,3 +1,4 @@
+import { related, clearSemanticCache } from "./semantic";
 import { review } from "./review";
 import { basename } from "node:path";
 import { checkedRoot } from "../../src/files/discovery";
@@ -49,6 +50,7 @@ function error(e: unknown) {
 }
 async function run(req: Request): Promise<Response> {
 	if (req.op === "select") {
+		clearSemanticCache();
 		selected = undefined;
 		continuation = undefined;
 		const root = await checkedRoot(req.path);
@@ -79,6 +81,7 @@ async function run(req: Request): Promise<Response> {
 	const { root, identity } = selected;
 	await verifyRoot(root, identity);
 	if (req.op === "refresh") {
+		clearSemanticCache();
 		continuation = undefined;
 		const db = await openRootIndex(root);
 		try {
@@ -111,6 +114,10 @@ async function run(req: Request): Promise<Response> {
 			await verifyRoot(root, identity);
 			db.verifyGeneration(req.value.generation);
 			return response;
+		}
+		if (req.op === "find" && req.value.semantic) {
+			continuation = undefined;
+			return await related(db, identity, req.value);
 		}
 		if (req.op === "find" || req.op === "next") {
 			const session = req.op === "find" ? { options: req.value, cursor: new SearchWindow(req.value.folder, req.value.flexible) } : continuation;

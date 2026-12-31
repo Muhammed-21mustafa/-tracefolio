@@ -566,6 +566,13 @@ aside {
 		serif;
 	letter-spacing: -0.025em;
 }
+.paper .context-toggle {
+	display: block;
+	margin: 16px 0;
+	padding: 8px 12px;
+	border: 1px solid var(--line);
+	color: var(--green);
+}
 .paper blockquote {
 	white-space: pre-wrap;
 	font:

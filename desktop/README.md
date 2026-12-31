@@ -8,6 +8,14 @@ Use a supported Node 22 (22.22.1 or newer) or Node 24 (24.15.0 or newer) and npm
 
 The launcher uses the absolute executable of the Node process that invoked it. Use a trusted checkout, runtime and environment. The development launcher is not a packaged application. The root CLI and the desktop app share the same per-user index for the same canonical folder. Refresh publishes real changes to it. The last selected folder is restored after an identity check when OS encryption is available. The × beside the active folder forgets the selection without deleting the index. Choosing an existing library opens it read-only. A new library needs **Index folder**.
 
+## Semantic search preview
+
+Select Semantic in Search and describe a topic in Turkish or English. Narrow the folder or file for large collections. Up to five distinct pages are ranked by cosine similarity. The digest check verifies the source file only. Even unrelated passages may rank. This mode does not generate answers.
+
+Install the four files from [Xenova multilingual-e5-small](https://huggingface.co/Xenova/multilingual-e5-small/tree/761b726dd34fb83930e26aab4e9ac3899aa1fa78) under `TracefolioModels/e5-small-761b726` beneath `%LOCALAPPDATA%` on Windows or your home directory elsewhere. Preserve `config.json`, `tokenizer.json`, `tokenizer_config.json` and `onnx/model_quantized.onnx`. The core checks file hashes and loads the model offline. Run `npm run test:semantic --prefix desktop` from the repository root to test it with temporary PDFs.
+
+A query compares at most 32 matching documents, 512 text pages and 256 passages in index order. An incomplete search can miss later matches. Passage vectors are cached only in memory and cleared on refresh or folder selection.
+
 ## Acceptance
 
 - Run `npm test` in this directory for the IPC contract and independent Node core tests. They use a temporary copy of the public fixtures. Run the existing suite separately in the repository root.
